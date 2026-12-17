@@ -1,3 +1,10 @@
 .maestri/
 *.csv
 entregas/
+
+# arquivos locais (prévias, cópias e notas internas): não publicar
+index (6).html
+index.original.html
+previa-*.html
+NOTA-HISTORICO-CORRETOR-PRO.md
+AGENTS.md
