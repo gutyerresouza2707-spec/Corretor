@@ -99,6 +99,10 @@ function productionSummary(list, matches) {
   return {contracts, commission:money(commission), pending:money(pending), received:receiptsInPeriod(list,matches)};
 }
 
+function goalPercent(current, target) {
+  return target > 0 ? Math.round((Number(current) || 0) / target * 100) : 0;
+}
+
 function projectMonth(count, commission, elapsed, total) {
   const quantity = elapsed > 0 ? Math.round(count * total / elapsed) : 0;
   return {quantity, earnings:count ? money(commission / count * quantity) : 0};

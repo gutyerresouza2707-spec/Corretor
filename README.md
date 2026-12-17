@@ -64,13 +64,13 @@ Abra **previa-ajustes.html** para experimentar o Dashboard com dados fictícios.
 
 O filtro inicia no mês atual. Seguros fechados são os contratos com início de vigência no período. Comissão do mês soma os ganhos contratados, excluindo comissões canceladas. Falta receber considera apenas o saldo pendente desses contratos, descontando pagamentos parciais. Já recebido usa a data efetiva de cada pagamento, inclusive de seguros iniciados em outros meses. Por isso, a soma dos dois últimos cartões pode diferir da comissão contratada. Despesas e saldo ficam no Financeiro.
 
-**O que fazer hoje** mostra até cinco ações, da data mais antiga à mais próxima. Entram comissões atrasadas com saldo e renovações em aberto com vencimento de hoje até 7 dias ou de 8 a 30 dias, independentemente do filtro de produção. **ver todas** abre a lista completa em Próximas ações. O botão WhatsApp usa o telefone com DDD e o nome salvo em Configurações. Revise o texto antes de enviar.
+O antigo bloco **O que fazer hoje** saiu do dashboard. Renovações, comissões atrasadas e o botão WhatsApp continuam em **Próximas ações** e em Clientes → Renovações.
 
-Em **definir meta** ou **Editar metas**, configure quantidade de seguros e comissão mensal. Cada barra compara a produção selecionada com a respectiva meta. Sem vencimentos elegíveis na janela de renovação, o painel exibe uma mensagem neutra.
+Em **definir meta** ou **Editar metas**, configure quantidade de seguros e comissão mensal. Cada barra mostra o percentual atingido (ex.: 59 de 90 seguros = 66% da meta), e a projeção do fim do mês mostra quanto da meta ela representa. A **Taxa de renovação** mostra o percentual, uma barra com quem renovou e quem não renovou, e os que ainda estão no prazo de 45 dias. Sem vencimentos elegíveis, exibe uma mensagem neutra.
 
 A projeção do mês atual estima o número de seguros pelo ritmo dos dias úteis decorridos e arredonda para o inteiro mais próximo. A comissão projetada é a comissão contratada média por seguro multiplicada por essa quantidade. Na prévia, R$ 1.100,00 em quatro seguros dão R$ 275,00 por seguro. Para sete seguros, a projeção seria R$ 1.925,00.
 
-O gráfico semanal agrupa os dias de cada mês em 1 a 7, 8 a 14, 15 a 21, 22 a 28 e, quando houver, 29 até o fim. O comparativo mostra o ano atual e o anterior mês a mês. O gráfico horizontal destaca as oito seguradoras com mais seguros no período e reúne as demais em **Outras**.
+O gráfico semanal agrupa os dias de cada mês em 1 a 7, 8 a 14, 15 a 21, 22 a 28 e, quando houver, 29 até o fim. O comparativo mostra o ano atual e o anterior mês a mês. O gráfico horizontal destaca as oito seguradoras com mais seguros no período e reúne as demais em **Outras**. Os gráficos por semana e por seguradora exibem a quantidade sobre cada barra.
 
 ## Próximas ações
 

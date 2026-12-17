@@ -51,20 +51,6 @@ function actionWhatsApp(p, type) {
   return 'https://wa.me/55'+phone+'?text='+encodeURIComponent(intro+message);
 }
 
-function renderToday(actions) {
-  const target = document.getElementById('dash-today');
-  target.innerHTML = actions.slice(0,5).map(({policy:p,type,date,window:limit,days}) => {
-    const href = actionWhatsApp(p,type);
-    const label = type === 'late' ? 'Comissão atrasada · '+fmt(remainingCommission(p))
-      : 'Renovação · '+(days === 0 ? 'vence hoje' : 'até '+limit+' dias');
-    const detail = [p.clientName,p.vehiclePlate,p.insurer].filter(Boolean).join(' · ');
-    const button = href
-      ? '<a class="dash-contact" target="_blank" rel="noopener noreferrer" href="'+escapeHTML(href)+'">WhatsApp</a>'
-      : '<span class="dash-no-phone" title="Cadastre o telefone com DDD"><button class="dash-contact" disabled>WhatsApp</button><small>Sem telefone válido</small></span>';
-    return '<li><div><strong>'+escapeHTML(detail)+'</strong><span class="dash-due '+(type==='late'?'late':limit===7?'soon':'')+'">'+label+' · '+fmtDate(date)+'</span></div>'+button+'</li>';
-  }).join('') || '<li>Nada urgente hoje</li>';
-}
-
 function renderActionCenter() {
   const container=document.getElementById('action-center');if(!container)return;container.replaceChildren();
   const today=localDate();
@@ -159,7 +145,7 @@ function saveSettings(event) {
   event.preventDefault();const rules=document.getElementById('settings-rules').value.split('\n').filter(s=>s.trim()).map(s=>{const parts=s.split(';');return {insurer:parts[0].trim(),amount:Number((parts[1]||'').replace(',','.'))};});
   if(rules.some(r=>!r.insurer||!Number.isFinite(r.amount)||r.amount<0)){showNotif('Use Seguradora;valor em cada linha.','error');return;}
   const next={brokerName:document.getElementById('settings-broker').value.trim(),commissionRules:rules};
-  try{writeScoped('preferences',next);preferences=next;hideDialog('settings-dialog');if(activeTab==='dashboard')renderToday(urgentActions(policies));showNotif('Configurações salvas neste dispositivo. Incluídas no backup.');}catch{showNotif('Não foi possível salvar.','error');}
+  try{writeScoped('preferences',next);preferences=next;hideDialog('settings-dialog');showNotif('Configurações salvas neste dispositivo. Incluídas no backup.');}catch{showNotif('Não foi possível salvar.','error');}
 }
 async function recoverPassword() {
   const email=document.getElementById('auth-email').value.trim();if(!email){showNotif('Preencha seu e-mail para recuperar a senha.','error');return;}

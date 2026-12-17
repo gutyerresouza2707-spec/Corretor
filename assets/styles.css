@@ -530,23 +530,11 @@ button:disabled{opacity:.45;cursor:not-allowed;}
 #dash-kpis .stat-label{line-height:1.4;color:var(--muted2);}
 #dash-kpis .stat-value{font-size:clamp(19px,1.8vw,26px);margin-top:auto;line-height:1.2;overflow-wrap:anywhere;letter-spacing:-.04em;}
 .kpi-note{font-size:11px;color:var(--muted);line-height:1.45;}
-.dash-tasks,#dash-goals-block,#dash-renewal-card,.dash-charts{margin-bottom:20px;}
+#dash-goals-block,#dash-renewal-card,.dash-charts{margin-bottom:20px;}
 .dash-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;}
 .dash-heading h3,.dash-charts h3{font-size:15px;line-height:1.4;}
 .dash-link{border:0;background:transparent;color:var(--accent2);font:600 12px Inter,sans-serif;cursor:pointer;padding:9px 0;white-space:nowrap;}
 .dash-link:hover{text-decoration:underline;}
-#dash-today{list-style:none;margin:6px 0 0;}
-#dash-today li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 0;border-top:1px solid var(--border);font-size:13px;line-height:1.55;color:var(--muted2);}
-#dash-today li:last-child{padding-bottom:0;}
-#dash-today strong{display:block;color:var(--text);font-weight:600;overflow-wrap:anywhere;}
-.dash-due{font-size:12px;}
-.dash-due.late{color:var(--red);}
-[data-theme="dark"] .dash-due.late{color:#ff7791;}
-.dash-due.soon{color:var(--orange);}
-.dash-contact{display:inline-flex;align-items:center;justify-content:center;min-height:40px;flex:none;padding:0 14px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--green);font:600 12px Inter,sans-serif;text-decoration:none;}
-.dash-contact:hover{border-color:currentColor;}
-.dash-no-phone{display:grid;gap:3px;flex:none;text-align:center;}
-.dash-contact:disabled{color:var(--muted);cursor:default;opacity:1;}
 #dash-goals-block.no-goals{background:none;border:0;box-shadow:none;padding:0;}
 #dash-goals-block.no-goals::after{display:none;}
 #dash-goals-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:20px;}
@@ -554,7 +542,6 @@ button:disabled{opacity:.45;cursor:not-allowed;}
 #dash-goals-bars progress{display:block;border:0;width:100%;height:9px;overflow:hidden;border-radius:8px;margin-top:10px;accent-color:var(--accent);background:var(--surface3);}
 #dash-goals-bars progress::-webkit-progress-bar{background:var(--surface3);}
 #dash-goals-bars progress::-webkit-progress-value{background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:8px;}
-.dash-neutral{font-size:13px;color:var(--muted2);line-height:1.6;}
 .dash-charts h3{margin-bottom:16px;}
 .dash-plot{position:relative;height:260px;width:100%;}
 #dash-insurers-empty:not([hidden])+.dash-plot{display:none;}
@@ -578,12 +565,9 @@ button:disabled{opacity:.45;cursor:not-allowed;}
   #dash-kpis .stat-value{font-size:clamp(15px,4.4vw,19px);}
   #dash-kpis .kpi-note{font-size:10px;min-height:2.9em;}
   #page-dashboard .perf-card:not(.no-goals){padding:16px!important;}
-  .dash-contact{padding:0 9px;min-height:44px;}
-  #dash-today li{gap:9px;}
-  #dash-today li>div{min-width:0;}
-  #dash-renewal-card .perf-card>div:first-child{flex-wrap:wrap;}
-  #dash-renewal-card .renewal-overview>div:nth-child(2)>div:first-child,#dash-perf .grid-3{grid-template-columns:1fr!important;}
+  #dash-perf .grid-3{grid-template-columns:1fr!important;}
   #dash-referrers-full{grid-template-columns:minmax(0,1fr)!important;}
+  .renewal-rate{font-size:28px;}
 }
 #page-actions .action-center{margin:0 0 22px;border-color:var(--border);padding:18px 20px;}
 #page-actions .action-center h2{font-family:'Montserrat',sans-serif;font-size:14px;}
@@ -725,3 +709,18 @@ button:disabled{opacity:.45;cursor:not-allowed;}
 .client-detail-renewal>span { color:var(--muted2); font-size:11px; }
 .client-detail-renewal .client-renewal-actions { justify-content:flex-end; }
 @media(max-width:520px){.client-detail-renewal{align-items:flex-start;flex-direction:column}.client-detail-renewal .client-renewal-actions{justify-content:flex-start}}
+/* Metas: percentual atingido */
+.goal-line{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap;}
+.goal-pct{font-size:12px;font-weight:700;color:var(--accent2);}
+/* Taxa de renovação: número, barra segmentada e legenda */
+.renewal-card .dash-heading{margin-bottom:10px;}
+.renewal-main{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+.renewal-rate{font-size:34px;font-weight:800;line-height:1;color:var(--text);}
+.renewal-sub{font-size:12.5px;color:var(--muted2);line-height:1.5;}
+.renewal-bar{display:flex;height:9px;border-radius:8px;overflow:hidden;background:var(--surface3);}
+.renewal-bar span{display:block;height:100%;}
+.renewal-bar .ok,.renewal-legend i.ok{background:var(--green);}
+.renewal-bar .lost,.renewal-legend i.lost{background:var(--red);opacity:.75;}
+.renewal-legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:12px;color:var(--muted2);}
+.renewal-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted);vertical-align:1px;}
+.renewal-empty{font-size:13px;color:var(--muted2);margin:0;}

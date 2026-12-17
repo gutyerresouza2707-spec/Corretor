@@ -583,7 +583,8 @@ function renderGoals(count, commission) {
   document.getElementById('dash-goals-title').hidden = !hasGoal;
   document.getElementById('btn-goal-edit').textContent = hasGoal ? 'Editar metas' : 'definir meta';
   const bar = (current, target, label) => target > 0
-    ? '<label>'+escapeHTML(label)+'<progress max="100" value="'+Math.min(100,current/target*100)+'"></progress></label>' : '';
+    ? '<label><span class="goal-line"><span>'+escapeHTML(label)+'</span><strong class="goal-pct">'+goalPercent(current,target)+'% da meta</strong></span>'+
+      '<progress max="100" value="'+Math.min(100,current/target*100)+'"></progress></label>' : '';
   document.getElementById('dash-goals-bars').innerHTML =
     bar(count, qty, count+' de '+qty+' seguros') +
     bar(commission, val, fmt(commission)+' de '+fmt(val)+' em comissão');
@@ -696,11 +697,13 @@ const datalabelsPlugin = {
         const val = dataset.data[j];
         if (!val) return;
         ctx2.save();
+        const horizontal = chart.options.indexAxis === 'y';
         ctx2.fillStyle = themeColor('label');
-        ctx2.font = 'bold 9.5px Inter, sans-serif';
-        ctx2.textAlign = 'center';
-        ctx2.textBaseline = 'bottom';
-        ctx2.fillText(val, bar.x, bar.y - 2);
+        ctx2.font = 'bold '+(chart.options.labelSize || 9.5)+'px Inter, sans-serif';
+        ctx2.textAlign = horizontal ? 'left' : 'center';
+        ctx2.textBaseline = horizontal ? 'middle' : 'bottom';
+        if (horizontal) ctx2.fillText(val, bar.x + 6, bar.y);
+        else ctx2.fillText(val, bar.x, bar.y - 3);
         ctx2.restore();
       });
     });
@@ -863,71 +866,34 @@ function getDashboardYearRange() {
 function renderRenewalRate() {
   const renewal = calcRenewalRate();
   const renewalCardEl = document.getElementById('dash-renewal-card');
+  const head = '<div class="dash-heading"><h3 class="syne">Taxa de renovação</h3>'+
+    '<button class="dash-link" onclick="navigate(\'clients\');showRenewalTab()">ver detalhes</button></div>';
   if (!renewal.totalWithExpired) {
-    renewalCardEl.innerHTML = '<div class="perf-card dash-neutral"><strong>Taxa de renovação</strong> · sem vencimentos no período</div>';
+    renewalCardEl.innerHTML = '<div class="perf-card renewal-card">'+head+
+      '<p class="renewal-empty">Sem vencimentos no período</p></div>';
     return;
   }
-  const rateColor = renewal.rate >= 70 ? 'var(--green)' : renewal.rate >= 40 ? 'var(--orange)' : 'var(--red)';
-  const rateHex   = renewal.rate >= 70 ? '#22d3a5' : renewal.rate >= 40 ? '#f97316' : '#f43f5e';
-  const rateLabel = renewal.rate >= 70 ? 'Excelente' : renewal.rate >= 40 ? 'Regular' : 'Atenção';
-  const trend = renewal.prevRate !== null ? renewal.rate - renewal.prevRate : null;
   const churn = renewal.totalWithExpired - renewal.totalRenewed;
-
-  // Gauge circular SVG (donut)
-  const R = 42, CIRC = 2 * Math.PI * R;
-  const dash = CIRC * Math.min(renewal.rate,100) / 100;
-
+  const decided = renewal.totalRenewed + churn;
+  const share = n => decided ? (n / decided * 100).toFixed(1) : 0;
+  const trend = renewal.prevRate !== null ? renewal.rate - renewal.prevRate : null;
+  const plural = (n, one, many) => n+' '+(n === 1 ? one : many);
   renewalCardEl.innerHTML = `
-    <div class="perf-card" style="padding:22px 24px">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
-        <svg style="width:14px;height:14px;color:${rateColor}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
-        <span class="syne" style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted2)">Taxa de Renovação</span>
-        <span style="font-size:10px;font-weight:600;color:var(--muted);background:var(--surface2);border:1px solid var(--border);padding:2px 9px;border-radius:99px">últimos ${renewal.windowMonths} meses</span>
-        <span style="margin-left:auto;font-size:11px;font-weight:700;color:${rateColor};background:${rateHex}22;padding:3px 11px;border-radius:99px">${rateLabel}</span>
+    <div class="perf-card renewal-card">
+      ${head}
+      <div class="renewal-main">
+        <span class="renewal-rate syne">${renewal.rate}%</span>
+        <span class="renewal-sub">dos clientes com vencimento nos últimos ${renewal.windowMonths} meses renovaram${trend!==null && trend!==0 ? ` · ${trend>0?'+':''}${trend} pts vs ano anterior` : ''}</span>
       </div>
-
-      <div class="renewal-overview" style="display:grid;grid-template-columns:auto 1fr auto;gap:26px;align-items:center">
-        <!-- Gauge circular -->
-        <div style="position:relative;width:112px;height:112px;flex-shrink:0">
-          <svg viewBox="0 0 100 100" style="width:112px;height:112px;transform:rotate(-90deg)">
-            <circle cx="50" cy="50" r="${R}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="9"/>
-            <circle cx="50" cy="50" r="${R}" fill="none" stroke="${rateHex}" stroke-width="9" stroke-linecap="round"
-              stroke-dasharray="${dash.toFixed(1)} ${CIRC.toFixed(1)}"
-              style="filter:drop-shadow(0 0 6px ${rateHex}66);transition:stroke-dasharray .8s cubic-bezier(.4,0,.2,1)"/>
-          </svg>
-          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
-            <span class="syne" style="font-size:25px;font-weight:800;color:${rateColor};line-height:1">${renewal.rate}%</span>
-            ${trend!==null ? `<span style="font-size:10px;font-weight:700;color:${trend>=0?'var(--green)':'var(--red)'};margin-top:2px">${trend>=0?'▲':'▼'} ${Math.abs(trend)} pts</span>` : ''}
-          </div>
-        </div>
-
-        <!-- Métricas -->
-        <div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
-            <div class="perf-metric" style="padding:12px 14px">
-              <div class="perf-label" style="color:rgba(34,211,165,.7)">Renovaram</div>
-              <div class="syne" style="font-size:24px;font-weight:800;color:var(--green);line-height:1">${renewal.totalRenewed}</div>
-            </div>
-            <div class="perf-metric" style="padding:12px 14px">
-              <div class="perf-label" style="color:rgba(244,63,94,.7)">Perderam</div>
-              <div class="syne" style="font-size:24px;font-weight:800;color:var(--red);line-height:1">${churn}</div>
-            </div>
-            <div class="perf-metric" style="padding:12px 14px">
-              <div class="perf-label" style="color:rgba(249,115,22,.7)">Em prazo</div>
-              <div class="syne" style="font-size:24px;font-weight:800;color:var(--orange);line-height:1">${renewal.pendingDecision}</div>
-              <div style="font-size:9.5px;color:var(--muted);margin-top:3px">venceu há &lt; 45 dias</div>
-            </div>
-          </div>
-          <div style="font-size:10.5px;color:var(--muted);margin-top:10px;line-height:1.5">
-            Base: ${renewal.totalWithExpired} cliente${renewal.totalWithExpired===1?'':'s'} com vencimento no período · renovação = nova apólice em até 45 dias
-            ${trend!==null ? ` · tendência vs 12 meses anteriores (${renewal.prevRate}%)` : ''}
-          </div>
-        </div>
-
-        <button onclick="navigate('clients');showRenewalTab()" style="background:var(--accent);border:none;color:#fff;cursor:pointer;font-size:12px;font-weight:600;padding:9px 16px;border-radius:9px;font-family:inherit;white-space:nowrap;box-shadow:0 4px 14px rgba(108,99,255,.35)">Ver detalhes →</button>
+      <div class="renewal-bar" role="img" aria-label="${renewal.totalRenewed} renovaram, ${churn} não renovaram">
+        <span class="ok" style="width:${share(renewal.totalRenewed)}%"></span><span class="lost" style="width:${share(churn)}%"></span>
       </div>
-    </div>
-  `;
+      <div class="renewal-legend">
+        <span><i class="ok"></i>${plural(renewal.totalRenewed,'renovou','renovaram')}</span>
+        <span><i class="lost"></i>${plural(churn,'não renovou','não renovaram')}</span>
+        ${renewal.pendingDecision ? `<span><i></i>${plural(renewal.pendingDecision,'em prazo','em prazo')} (venceu há menos de 45 dias)</span>` : ''}
+      </div>
+    </div>`;
 }
 
 function renderDashboardCharts(contracts, days, year) {
@@ -938,7 +904,7 @@ function renderDashboardCharts(contracts, days, year) {
   document.getElementById('chart-monthly-title').textContent = title;
   document.getElementById('dash-insurers-empty').hidden = ranking.length > 0;
 
-  function draw(id, labels, datasets, horizontal = false) {
+  function draw(id, labels, datasets, horizontal = false, labelled = false) {
     destroyChart(id);
     const canvas = document.getElementById('chart-'+id);
     if (!canvas || typeof Chart === 'undefined' || !labels.length) return;
@@ -949,9 +915,10 @@ function renderDashboardCharts(contracts, days, year) {
       return name.length > 18 ? name.slice(0,17)+'…' : name;
     };
     _charts[id] = new Chart(canvas, {
-      type:'bar', data:{labels,datasets},
+      type:'bar', data:{labels,datasets}, plugins:labelled ? [datalabelsPlugin] : [],
       options:{
-        responsive:true, maintainAspectRatio:false, indexAxis:horizontal ? 'y' : 'x',
+        responsive:true, maintainAspectRatio:false, indexAxis:horizontal ? 'y' : 'x', labelSize:11.5,
+        layout:{padding:labelled ? (horizontal ? {right:28} : {top:20}) : 0},
         datasets:{bar:{borderRadius:5,maxBarThickness:34}},
         plugins:{legend:{display:datasets.length>1,labels:{color:themeColor('label'),boxWidth:12}}},
         scales:{x:horizontal ? values : categories, y:horizontal ? categories : values}
@@ -960,11 +927,11 @@ function renderDashboardCharts(contracts, days, year) {
   }
 
   const series = (data, label='Seguros', color='#796bf6') => ({data,label,backgroundColor:color});
-  draw('weekly',weekly.map((_,i) => (7*i+1)+' a '+Math.min(7*i+7,days)),[series(weekly)]);
+  draw('weekly',weekly.map((_,i) => (7*i+1)+' a '+Math.min(7*i+7,days)),[series(weekly)], false, true);
   const years = [series(annual.current,String(year))];
   if (annual.hasPrevious) years.push(series(annual.previous,String(year-1),themeColor('muted')));
   draw('monthly',MESES_PT,years);
-  draw('insurers',ranking.map(row=>row[0]),[series(ranking.map(row=>row[1]))],true);
+  draw('insurers',ranking.map(row=>row[0]),[series(ranking.map(row=>row[1]))], true, true);
 }
 
 function renderDashboard() {
@@ -994,9 +961,7 @@ function renderDashboard() {
       <div class="kpi-note">${note}</div>
     </div>`).join('');
 
-  const actions = urgentActions(policies);
-  renderToday(actions);
-  const renewals = actions.filter(a=>a.type==='renewal').map(a=>a.policy);
+  const renewals = urgentActions(policies).filter(a=>a.type==='renewal').map(a=>a.policy);
   renderGoals(thisMonth.length, monthEarnings);
   renderRenewalRate();
   const lastDay = singlePeriod ? new Date(cy,cm+1,0) : null;
@@ -1013,17 +978,22 @@ function renderDashboard() {
       const {quantity:projectedQty, earnings:projectedEarnings} =
         projectMonth(thisMonth.length, monthEarnings, wd, wdFullMonth);
 
+      const goals = loadGoals();
+      const goalNote = (value, target, text) => target > 0
+        ? `<div class="goal-pct" style="margin-top:6px">${goalPercent(value,target)}% da meta de ${text}</div>` : '';
       projBlock.style.display = '';
       document.getElementById('dash-projection-body').innerHTML = `
         <div class="perf-metric">
           <div class="perf-label">Seguros Projetados</div>
           <div class="perf-val">${projectedQty}</div>
           <div style="font-size:11px;color:var(--muted2);margin-top:4px">${avg} por dia útil · ${fmtWd(remainingWd)} dias úteis restantes</div>
+          ${goalNote(projectedQty, goals.qty, goals.qty+' seguros')}
         </div>
         <div class="perf-metric">
           <div class="perf-label">Comissão Projetada</div>
           <div class="syne" style="font-size:22px;font-weight:800;color:var(--green)">${fmt(projectedEarnings)}</div>
           <div style="font-size:11px;color:var(--muted2);margin-top:4px">${fmt(thisMonth.length ? monthEarnings/thisMonth.length : 0)} por seguro</div>
+          ${goalNote(projectedEarnings, goals.val, fmt(goals.val))}
         </div>
       `;
     } else {

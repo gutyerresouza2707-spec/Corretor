@@ -214,31 +214,27 @@ await test('Ações separam hoje, 7, 8 e 30 dias e excluem 31, encerradas e quit
     [['late','late'],['0',7],['7',7],['8',30],['30',30]]);
 });
 
-await test('Dashboard limita por urgência a cinco e Próximas ações exibe todas',()=>{
+await test('Dashboard não tem mais o card O que fazer hoje e Próximas ações exibe todas',async()=>{
+  const html=await fs.readFile(new URL('index.html',root),'utf8');
+  assert.doesNotMatch(html,/O que fazer hoje|id="dash-today"/);
   run(`policies=Array.from({length:10},(_,i)=>({...sample,id:String(i),clientName:'Nome'+i,
     validityEnd:'',expectedReceiptDate:'2000-01-'+String(10-i).padStart(2,'0')}));
     renderDashboard();renderActionCenter();`);
-  assert.deepEqual(Array.from(htmlOf('dash-today').matchAll(/<strong>(Nome\d)/g),m=>m[1]),['Nome9','Nome8','Nome7','Nome6','Nome5']);
   assert.equal(document.getElementById('action-center').children.filter(e=>e.className==='action-row').length,10);
 });
 
 await test('WhatsApp normaliza DDI e codifica nome, placa, seguradora e vencimento',()=>{
-  run(`preferences.brokerName='João & Cia';
-    renderToday([{type:'renewal',date:sample.validityEnd,window:7,days:4,
-      policy:{...sample,clientContact:'+55 (11) 99999-9999',insurer:'A & B'}}]);`);
-  const link=htmlOf('dash-today').match(/href="([^"]+)"/)[1];
+  run("preferences.brokerName='João & Cia'");
+  const link=run("actionWhatsApp({...sample,clientContact:'+55 (11) 99999-9999',insurer:'A & B'},'renewal')");
   assert.match(link,/^https:\/\/wa\.me\/5511999999999\?text=Ol%C3%A1/);
   assert(link.includes('Jo%C3%A3o%20%26%20Cia'));
   assert.match(new URL(link).searchParams.get('text'),/João & Cia.*ABC1D23.*A & B.*01\/01\/2027/);
   assert.match(run("actionWhatsApp({...sample,clientContact:'(55) 3333-4444'},'late')"),/^https:\/\/wa\.me\/555533334444\?text=/);
 });
 
-await test('Ação sem telefone fica desabilitada e lista vazia é neutra',()=>{
-  run("renderToday([{type:'late',policy:{...sample,clientContact:''},date:'2026-01-01'}])");
-  assert.match(htmlOf('dash-today'),/disabled.*Sem telefone/);
-  assert.doesNotMatch(htmlOf('dash-today'),/wa\.me/);
-  run('renderToday([])');
-  assert.match(htmlOf('dash-today'),/Nada urgente hoje/);
+await test('Ação sem telefone válido não gera link de WhatsApp',()=>{
+  assert.equal(run("actionWhatsApp({...sample,clientContact:''},'late')"),'');
+  assert.equal(run("actionWhatsApp({...sample,clientContact:'123'},'renewal')"),'');
 });
 
 await test('Metas exibem só as barras configuradas e permitem definir a primeira',()=>{
@@ -253,7 +249,7 @@ await test('Metas exibem só as barras configuradas e permitem definir a primeir
 
 await test('Taxa de renovação sem base elegível não gera alerta',()=>{
   run('policies=[];renderDashboard()');
-  assert.match(htmlOf('dash-renewal-card'),/sem vencimentos no período/);
+  assert.match(htmlOf('dash-renewal-card'),/sem vencimentos no período/i);
   assert.doesNotMatch(htmlOf('dash-renewal-card'),/0%|Atenção|red/);
 });
 
@@ -286,6 +282,53 @@ await test('Projeção multiplica a média contratada pela quantidade já arredo
   assert.deepEqual(json('projectMonth(4,450,12,22)'),{quantity:7,earnings:787.5});
   assert.deepEqual(json('projectMonth(4,1100,12,22)'),{quantity:7,earnings:1925});
   assert.deepEqual(json('projectMonth(0,0,0,22)'),{quantity:0,earnings:0});
+});
+
+await test('Percentual da meta arredonda e trata meta zero',()=>{
+  assert.equal(run('goalPercent(59,90)'),66);
+  assert.equal(run('goalPercent(1830,3300)'),55);
+  assert.equal(run('goalPercent(5,0)'),0);
+  run('writeScoped(LS_GOALS,{qty:90,val:3300});renderGoals(59,1830)');
+  assert.match(htmlOf('dash-goals-bars'),/59 de 90 seguros.*66% da meta/);
+  assert.match(htmlOf('dash-goals-bars'),/55% da meta/);
+});
+
+await test('Projeção mostra percentual da meta só quando há meta',()=>{
+  const now=new Date();
+  run(`selectedMonths=[${now.getMonth()}];selectedYears=[${now.getFullYear()}];
+    policies=[{...sample,validityStart:localDate(new Date(${now.getFullYear()},${now.getMonth()},1))}];
+    writeScoped(LS_GOALS,{qty:20,val:2000});renderDashboard()`);
+  const html=htmlOf('dash-projection-body');
+  assert.match(html,/% da meta de 20 seguros/);
+  assert.match(html,/% da meta de R\$/);
+  run('writeScoped(LS_GOALS,{});renderDashboard()');
+  assert.doesNotMatch(htmlOf('dash-projection-body'),/% da meta/);
+});
+
+await test('Taxa de renovação com base usa barra segmentada, sem anel nem alerta',()=>{
+  run(`policies=[{...sample,id:'r1',clientName:'Ana',clientDocument:'1',validityStart:'2025-01-10',validityEnd:'2026-01-10'},
+    {...sample,id:'r2',clientName:'Bia',clientDocument:'2',validityStart:'2025-02-10',validityEnd:'2026-02-10'},
+    {...sample,id:'r3',clientName:'Ana',clientDocument:'1',validityStart:'2026-01-10',validityEnd:'2027-01-10'}];
+    calcRenewalRate=()=>({rate:50,prevRate:null,windowMonths:12,pendingDecision:1,totalRenewed:1,totalWithExpired:2});
+    renderRenewalRate()`);
+  const html=htmlOf('dash-renewal-card');
+  assert.match(html,/renewal-bar/);
+  assert.match(html,/50%/);
+  assert.match(html,/1 renovou.*1 não renovou.*1 em prazo/s);
+  assert.doesNotMatch(html,/<circle|Atenção/);
+});
+
+await test('Barras de semana e seguradora exibem o número (rótulo de dado)',()=>{
+  run(`const start=localDate(new Date(selectedYears[0],selectedMonths[0],1));policies=[{...sample,insurer:'A',validityStart:start},{...sample,id:'b',insurer:'B',validityStart:start}];renderDashboard()`);
+  assert.equal(run("_charts.weekly.config?.plugins?.[0]?.id ?? _charts.weekly.plugins?.[0]?.id"),'datalabels');
+  assert.equal(run("_charts.insurers.config?.plugins?.[0]?.id ?? _charts.insurers.plugins?.[0]?.id"),'datalabels');
+});
+
+await test('Links de CSS e JS usam a mesma versão nova',async()=>{
+  const html=await fs.readFile(new URL('index.html',root),'utf8');
+  const versions=[...html.matchAll(/assets\/[\w.]+\?v=([\w]+)/g)].map(m=>m[1]);
+  assert.equal(versions.length,6);
+  assert.deepEqual([...new Set(versions)],['20261217b']);
 });
 
 await test('Login e rodapé exibem a assinatura ARC e trocam o SVG com o tema',async()=>{
