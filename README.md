@@ -81,3 +81,11 @@ A aba reúne todas as ações do Dashboard, retornos agendados até hoje e o avi
 A aba mostra Já entrou (recebimentos confirmados pela data efetiva), Falta receber (saldo pendente dos seguros com início de vigência no mês selecionado), Já saiu (despesas pagas no período) e Saldo do mês (entradas menos despesas). Comissões pendentes não aumentam o saldo. A área principal reúne comissões e despesas, com a leitura dos nomes da planilha em um painel expansível junto à seleção. Entradas confirmadas mostra cada lançamento do mês, com acesso ao histórico. Relatórios de apoio ficam recolhidos e exibem orientação quando não há dados. O resumo global de prazos foi removido para evitar misturar períodos. Recebidos antigos sem data continuam preservados e fora do caixa até a conferência.
 
 A lista de comissões, o indicador Falta receber e a leitura dos nomes usam validityStart para localizar os seguros do mês. A previsão de pagamento, frequentemente no mês seguinte, é apenas informativa. Entradas confirmadas e saldo continuam usando as datas efetivas dos recebimentos.
+
+## Dashboard v2 (visual analítico)
+
+- Faixa de números com ícone e variação contra o mês anterior (seguros fechados, comissão do mês, já recebido e falta receber). Despesas e saldo ficam só no Financeiro.
+- Comparativo anual combinado: barras do ano atual e do anterior com o número em cada barra, mais a linha da comissão contratada por mês (eixo da direita).
+- Seguros por seguradora em rosca, com o total no centro e a legenda com as quantidades.
+- Medidores de meta (percentual da meta de seguros, ou de comissão quando só ela existir) e de taxa de renovação, ao lado da projeção do mês.
+- Linha de produção: fechamentos por semana, top 5 seguradoras e top indicadores.

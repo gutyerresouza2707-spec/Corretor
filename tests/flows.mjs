@@ -264,18 +264,23 @@ await test('Comparativo anual sem dados anteriores ou com data inválida não ge
   run(`policies=[{...sample,validityStart:localDate()},{...sample,validityStart:'inválida'}];renderDashboard()`);
   const year=run('new Date().getFullYear()');
   assert(document.getElementById('chart-monthly-title').textContent.includes('sem dados de '+(year-1)));
-  assert.equal(run('_charts.monthly.data.datasets.length'),1);
+  assert.equal(run("_charts.monthly.data.datasets.filter(d=>d.type==='bar').length"),1);
   assert.equal(run('_charts.monthly.data.datasets[0].label'),String(year));
   assert(![...elements.values()].some(e=>/NaN/.test(e.textContent+e.innerHTML)));
   run("policies.push({...sample,validityStart:(new Date().getFullYear()-1)+'-12-31'});renderDashboard()");
   assert.equal(run('_charts.monthly.data.datasets[1].data[11]'),1);
+  assert.equal(run("_charts.monthly.data.datasets.at(-1).type"),'line');
 });
 
-await test('Seguradoras em barras horizontais agrupam excedentes em Outras',()=>{
+await test('Seguradoras em rosca agrupam excedentes em Outras, com legenda e top 5',()=>{
   run(`policies='ABCDEFGHIJAJK'.split('').map(insurer=>({...sample,insurer}));renderDashboard()`);
-  assert.equal(run('_charts.insurers.options.indexAxis'),'y');
+  assert.equal(run('_charts.insurers.config?.type ?? _charts.insurers.type'),'doughnut');
   assert.deepEqual(json('_charts.insurers.data.labels'),['A','J','B','C','D','E','F','G','Outras']);
   assert.deepEqual(json('_charts.insurers.data.datasets[0].data'),[2,2,1,1,1,1,1,1,3]);
+  assert.match(htmlOf('dash-insurers-total'),/13.*seguros/);
+  assert.match(htmlOf('dash-insurers-legend'),/<span>A<\/span><strong>2<\/strong>.*<span>Outras<\/span><strong>3<\/strong>/);
+  assert.equal(htmlOf('dash-top-insurers').match(/<li>/g).length,5);
+  assert.match(htmlOf('dash-top-insurers'),/^<li><span>A<\/span><strong>2 seguros/);
 });
 
 await test('Projeção multiplica a média contratada pela quantidade já arredondada',()=>{
@@ -305,30 +310,75 @@ await test('Projeção mostra percentual da meta só quando há meta',()=>{
   assert.doesNotMatch(htmlOf('dash-projection-body'),/% da meta/);
 });
 
-await test('Taxa de renovação com base usa barra segmentada, sem anel nem alerta',()=>{
+await test('Taxa de renovação com base usa medidor e legenda, sem alerta',()=>{
   run(`policies=[{...sample,id:'r1',clientName:'Ana',clientDocument:'1',validityStart:'2025-01-10',validityEnd:'2026-01-10'},
     {...sample,id:'r2',clientName:'Bia',clientDocument:'2',validityStart:'2025-02-10',validityEnd:'2026-02-10'},
     {...sample,id:'r3',clientName:'Ana',clientDocument:'1',validityStart:'2026-01-10',validityEnd:'2027-01-10'}];
     calcRenewalRate=()=>({rate:50,prevRate:null,windowMonths:12,pendingDecision:1,totalRenewed:1,totalWithExpired:2});
     renderRenewalRate()`);
   const html=htmlOf('dash-renewal-card');
-  assert.match(html,/renewal-bar/);
+  assert.match(html,/dash-gauge.*stroke-dasharray="50 100"/s);
   assert.match(html,/50%/);
   assert.match(html,/1 renovou.*1 não renovou.*1 em prazo/s);
   assert.doesNotMatch(html,/<circle|Atenção/);
 });
 
-await test('Barras de semana e seguradora exibem o número (rótulo de dado)',()=>{
+await test('Barras de semana e do comparativo anual exibem o número (rótulo de dado)',()=>{
   run(`const start=localDate(new Date(selectedYears[0],selectedMonths[0],1));policies=[{...sample,insurer:'A',validityStart:start},{...sample,id:'b',insurer:'B',validityStart:start}];renderDashboard()`);
   assert.equal(run("_charts.weekly.config?.plugins?.[0]?.id ?? _charts.weekly.plugins?.[0]?.id"),'datalabels');
-  assert.equal(run("_charts.insurers.config?.plugins?.[0]?.id ?? _charts.insurers.plugins?.[0]?.id"),'datalabels');
+  assert.equal(run("_charts.monthly.config?.plugins?.[0]?.id ?? _charts.monthly.plugins?.[0]?.id"),'datalabels');
 });
 
 await test('Links de CSS e JS usam a mesma versão nova',async()=>{
   const html=await fs.readFile(new URL('index.html',root),'utf8');
   const versions=[...html.matchAll(/assets\/[\w.]+\?v=([\w]+)/g)].map(m=>m[1]);
   assert.equal(versions.length,6);
-  assert.deepEqual([...new Set(versions)],['20261217c']);
+  assert.deepEqual([...new Set(versions)],['20261217d']);
+});
+
+await test('Comissão anual soma por mês de vigência e ignora canceladas',()=>{
+  run(`policies=[{...sample,validityStart:'2026-03-05',brokerEarning:100.1},{...sample,id:'b',validityStart:'2026-03-20',brokerEarning:50.2},
+    {...sample,id:'c',validityStart:'2026-03-21',brokerEarning:999,commissionStatus:'Cancelado'},{...sample,id:'d',validityStart:'2025-03-01',brokerEarning:70}]`);
+  const months=json('annualCommission(policies,2026)');
+  assert.equal(months[2],150.3);
+  assert.equal(months.reduce((a,b)=>a+b,0),150.3);
+  assert.deepEqual(json('previousMonth(2026,0)'),{year:2025,month:11});
+  assert.deepEqual(json('previousMonth(2026,5)'),{year:2026,month:4});
+});
+
+await test('Faixa de números mostra ícone e variação contra o mês anterior',()=>{
+  run(`selectedMonths=[2];selectedYears=[2026];
+    policies=[{...sample,validityStart:'2026-03-02',brokerEarning:100,commissionStatus:'Pendente',receipts:[]},
+      {...sample,id:'b',validityStart:'2026-03-03',brokerEarning:100,commissionStatus:'Pendente',receipts:[]},
+      {...sample,id:'c',validityStart:'2026-02-10',brokerEarning:300,commissionStatus:'Pendente',receipts:[]}];renderDashboard()`);
+  const html=htmlOf('dash-kpis');
+  assert.equal(html.match(/class="kpi-icon"/g).length,4);
+  assert.match(html,/kpi-delta up">▲ 1 vs fev/);
+  assert.match(html,/kpi-delta down">▼ R\$\s?100,00 vs fev/);
+  assert.doesNotMatch(html,/Despesas|Saldo|NaN/);
+  run('selectedMonths=[1,2];renderDashboard()');
+  assert.doesNotMatch(htmlOf('dash-kpis'),/vs /);
+  run(`selectedMonths=[${new Date().getMonth()}];selectedYears=[${new Date().getFullYear()}]`);
+});
+
+await test('Medidor de meta usa a meta de quantidade e, sem ela, a de comissão',()=>{
+  run('writeScoped(LS_GOALS,{qty:90,val:3300});renderGoals(59,1830)');
+  assert.match(htmlOf('dash-goals-gauge'),/stroke-dasharray="66 100".*66%.*meta de seguros/s);
+  run('writeScoped(LS_GOALS,{val:3300});renderGoals(59,1830)');
+  assert.match(htmlOf('dash-goals-gauge'),/55%.*meta de comissão/s);
+  run('writeScoped(LS_GOALS,{qty:10});renderGoals(15,0)');
+  assert.match(htmlOf('dash-goals-gauge'),/stroke-dasharray="100 100".*150%/s);
+  run('writeScoped(LS_GOALS,{});renderGoals(4,500)');
+  assert.match(htmlOf('dash-goals-gauge'),/Sem meta/);
+  assert.doesNotMatch(htmlOf('dash-goals-gauge'),/dash-gauge/);
+});
+
+await test('Dashboard não traz lista de recomendações nem saldo e despesas',async()=>{
+  const html=await fs.readFile(new URL('index.html',root),'utf8');
+  const dash=html.slice(html.indexOf('id="page-dashboard"'),html.indexOf('<!-- Comparativo seguradoras -->'));
+  assert.doesNotMatch(dash,/Recomenda|O que fazer hoje|Saldo|Despesa/i);
+  assert.match(dash,/id="dash-top-insurers"/);
+  assert.match(dash,/id="dash-referrers"/);
 });
 
 await test('Login e rodapé exibem a assinatura ARC e trocam o SVG com o tema',async()=>{

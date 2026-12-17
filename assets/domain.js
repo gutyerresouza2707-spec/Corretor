@@ -147,6 +147,20 @@ function annualSales(list, year) {
   return {current, previous, hasPrevious:previous.some(Boolean)};
 }
 
+function annualCommission(list, year) {
+  const months = Array(12).fill(0);
+  for (const p of list) {
+    if (!validDate(p.validityStart) || p.commissionStatus === 'Cancelado') continue;
+    const [y,m] = p.validityStart.split('-').map(Number);
+    if (y === year) months[m-1] += Number(p.brokerEarning) || 0;
+  }
+  return months.map(money);
+}
+
+function previousMonth(year, month) {
+  return month === 0 ? {year:year-1, month:11} : {year, month:month-1};
+}
+
 function insurerRanking(contracts) {
   const counts = new Map();
   for (const p of contracts) {

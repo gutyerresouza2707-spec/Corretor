@@ -576,15 +576,41 @@ function cancelGoalEdit() {
   document.getElementById('goal-edit-form').style.display = 'none';
 }
 
+const KPI_ICONS = {
+  policy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><polyline points="9 12 11 14 15 10"/></svg>',
+  coin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.1V12a10 10 0 11-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>'
+};
+
+/* Variação contra o mês anterior; neutra quando não há base de comparação. */
+function kpiDelta(now, old, isMoney, label) {
+  if (old === null || old === undefined || !label) return '<div class="kpi-delta"></div>';
+  const diff = isMoney ? money(now - old) : now - old;
+  if (!diff) return '<div class="kpi-delta">igual a '+label+'</div>';
+  const text = isMoney ? fmt(Math.abs(diff)) : Math.abs(diff);
+  return '<div class="kpi-delta '+(diff > 0 ? 'up' : 'down')+'">'+(diff > 0 ? '▲ ' : '▼ ')+text+' vs '+label+'</div>';
+}
+
+/* Medidor semicircular em SVG; pct acima de 100 enche o arco e mostra o valor real. */
+function gaugeSVG(pct, caption, tone = 'accent') {
+  const value = Math.max(0, Math.min(100, Number(pct) || 0));
+  return '<div class="dash-gauge" role="img" aria-label="'+escapeHTML(caption)+': '+pct+'%">'+
+    '<svg viewBox="0 0 100 56"><path class="gauge-track" d="M8 50 A42 42 0 0 1 92 50" pathLength="100"/>'+
+    '<path class="gauge-value gauge-'+tone+'" d="M8 50 A42 42 0 0 1 92 50" pathLength="100" stroke-dasharray="'+value+' 100"/></svg>'+
+    '<div class="gauge-text"><strong class="syne">'+pct+'%</strong><span>'+escapeHTML(caption)+'</span></div></div>';
+}
+
 function renderGoals(count, commission) {
   const {qty, val} = loadGoals();
   const hasGoal = qty > 0 || val > 0;
   document.getElementById('dash-goals-block').classList.toggle('no-goals', !hasGoal);
-  document.getElementById('dash-goals-title').hidden = !hasGoal;
   document.getElementById('btn-goal-edit').textContent = hasGoal ? 'Editar metas' : 'definir meta';
   const bar = (current, target, label) => target > 0
     ? '<label><span class="goal-line"><span>'+escapeHTML(label)+'</span><strong class="goal-pct">'+goalPercent(current,target)+'% da meta</strong></span>'+
       '<progress max="100" value="'+Math.min(100,current/target*100)+'"></progress></label>' : '';
+  document.getElementById('dash-goals-gauge').innerHTML = !hasGoal ? '<p class="renewal-empty">Sem meta para este mês</p>'
+    : qty > 0 ? gaugeSVG(goalPercent(count,qty), 'da meta de seguros') : gaugeSVG(goalPercent(commission,val), 'da meta de comissão');
   document.getElementById('dash-goals-bars').innerHTML =
     bar(count, qty, count+' de '+qty+' seguros') +
     bar(commission, val, fmt(commission)+' de '+fmt(val)+' em comissão');
@@ -692,7 +718,7 @@ const datalabelsPlugin = {
     const ctx2 = chart.ctx;
     chart.data.datasets.forEach((dataset, i) => {
       const meta = chart.getDatasetMeta(i);
-      if (meta.hidden) return;
+      if (meta.hidden || meta.type !== 'bar') return;
       meta.data.forEach((bar, j) => {
         const val = dataset.data[j];
         if (!val) return;
@@ -869,69 +895,74 @@ function renderRenewalRate() {
   const head = '<div class="dash-heading"><h3 class="syne">Taxa de renovação</h3>'+
     '<button class="dash-link" onclick="navigate(\'clients\');showRenewalTab()">ver detalhes</button></div>';
   if (!renewal.totalWithExpired) {
-    renewalCardEl.innerHTML = '<div class="perf-card renewal-card">'+head+
+    renewalCardEl.innerHTML = '<div class="perf-card renewal-card dash-panel">'+head+
       '<p class="renewal-empty">Sem vencimentos no período</p></div>';
     return;
   }
   const churn = renewal.totalWithExpired - renewal.totalRenewed;
-  const decided = renewal.totalRenewed + churn;
-  const share = n => decided ? (n / decided * 100).toFixed(1) : 0;
   const trend = renewal.prevRate !== null ? renewal.rate - renewal.prevRate : null;
   const plural = (n, one, many) => n+' '+(n === 1 ? one : many);
+  const tone = renewal.rate >= 70 ? 'green' : renewal.rate >= 40 ? 'orange' : 'red';
   renewalCardEl.innerHTML = `
-    <div class="perf-card renewal-card">
+    <div class="perf-card renewal-card dash-panel">
       ${head}
-      <div class="renewal-main">
-        <span class="renewal-rate syne">${renewal.rate}%</span>
-        <span class="renewal-sub">dos clientes com vencimento nos últimos ${renewal.windowMonths} meses renovaram${trend!==null && trend!==0 ? ` · ${trend>0?'+':''}${trend} pts vs ano anterior` : ''}</span>
-      </div>
-      <div class="renewal-bar" role="img" aria-label="${renewal.totalRenewed} renovaram, ${churn} não renovaram">
-        <span class="ok" style="width:${share(renewal.totalRenewed)}%"></span><span class="lost" style="width:${share(churn)}%"></span>
-      </div>
+      ${gaugeSVG(renewal.rate, 'renovaram', tone)}
       <div class="renewal-legend">
         <span><i class="ok"></i>${plural(renewal.totalRenewed,'renovou','renovaram')}</span>
         <span><i class="lost"></i>${plural(churn,'não renovou','não renovaram')}</span>
-        ${renewal.pendingDecision ? `<span><i></i>${plural(renewal.pendingDecision,'em prazo','em prazo')} (venceu há menos de 45 dias)</span>` : ''}
+        ${renewal.pendingDecision ? `<span><i></i>${plural(renewal.pendingDecision,'em prazo','em prazo')}</span>` : ''}
       </div>
+      <p class="renewal-sub">Últimos ${renewal.windowMonths} meses${trend!==null && trend!==0 ? ` · ${trend>0?'+':''}${trend} pts vs ano anterior` : ''}</p>
     </div>`;
 }
 
 function renderDashboardCharts(contracts, days, year) {
   const weekly = weeklySales(contracts, days);
   const annual = annualSales(policies, year);
+  const commission = annualCommission(policies, year);
   const ranking = insurerRanking(contracts);
   const title = 'Fechamentos em '+year+' · '+(annual.hasPrevious ? 'comparação com '+(year-1) : 'sem dados de '+(year-1));
   document.getElementById('chart-monthly-title').textContent = title;
   document.getElementById('dash-insurers-empty').hidden = ranking.length > 0;
+  const palette = ['#796bf6','#22d3a5','#f97316','#38bdf8','#f43f5e','#a78bfa','#facc15','#14b8a6','#94a3b8'];
+  const total = ranking.reduce((sum,row) => sum+row[1], 0);
+  document.getElementById('dash-insurers-total').innerHTML = total ? '<strong class="syne">'+total+'</strong><span>seguros</span>' : '';
+  document.getElementById('dash-insurers-legend').innerHTML = ranking.map((row,i) =>
+    '<li><i style="background:'+palette[i % palette.length]+'"></i><span>'+escapeHTML(row[0])+'</span><strong>'+row[1]+'</strong></li>').join('');
+  document.getElementById('dash-top-insurers').innerHTML = ranking.slice(0,5).map(row =>
+    '<li><span>'+escapeHTML(row[0])+'</span><strong>'+row[1]+' '+(row[1] === 1 ? 'seguro' : 'seguros')+'</strong></li>').join('')
+    || '<li class="dash-top-empty">Sem seguros no período</li>';
 
-  function draw(id, labels, datasets, horizontal = false, labelled = false) {
+  function draw(id, config) {
     destroyChart(id);
     const canvas = document.getElementById('chart-'+id);
-    if (!canvas || typeof Chart === 'undefined' || !labels.length) return;
-    const values = {beginAtZero:true, grid:{color:themeColor('grid')}, ticks:{precision:0,color:themeColor('label')}};
-    const categories = {grid:{display:false}, ticks:{color:themeColor('label'),font:{size:11}}};
-    if (horizontal) categories.ticks.callback = function(value) {
-      const name = this.getLabelForValue(value);
-      return name.length > 18 ? name.slice(0,17)+'…' : name;
-    };
-    _charts[id] = new Chart(canvas, {
-      type:'bar', data:{labels,datasets}, plugins:labelled ? [datalabelsPlugin] : [],
-      options:{
-        responsive:true, maintainAspectRatio:false, indexAxis:horizontal ? 'y' : 'x', labelSize:datasets.length>1 ? 10 : 11.5,
-        layout:{padding:labelled ? (horizontal ? {right:28} : {top:20}) : 0},
-        datasets:{bar:{borderRadius:5,maxBarThickness:34}},
-        plugins:{legend:{display:datasets.length>1,labels:{color:themeColor('label'),boxWidth:12}}},
-        scales:{x:horizontal ? values : categories, y:horizontal ? categories : values}
-      }
-    });
+    if (!canvas || typeof Chart === 'undefined' || !config.data.labels.length) return;
+    _charts[id] = new Chart(canvas, config);
   }
+  const values = {beginAtZero:true, grid:{color:themeColor('grid')}, ticks:{precision:0,color:themeColor('label')}};
+  const categories = {grid:{display:false}, ticks:{color:themeColor('label'),font:{size:11}}};
+  const legend = {labels:{color:themeColor('label'),boxWidth:12}};
+  const bar = (data, label, color) => ({type:'bar', data, label, backgroundColor:color, borderRadius:5, maxBarThickness:30, yAxisID:'y'});
 
-  const series = (data, label='Seguros', color='#796bf6') => ({data,label,backgroundColor:color});
-  draw('weekly',weekly.map((_,i) => (7*i+1)+' a '+Math.min(7*i+7,days)),[series(weekly)], false, true);
-  const years = [series(annual.current,String(year))];
-  if (annual.hasPrevious) years.push(series(annual.previous,String(year-1),themeColor('muted')));
-  draw('monthly',MESES_PT,years, false, true);
-  draw('insurers',ranking.map(row=>row[0]),[series(ranking.map(row=>row[1]))], true, true);
+  draw('weekly', {type:'bar', plugins:[datalabelsPlugin],
+    data:{labels:weekly.map((_,i) => (7*i+1)+' a '+Math.min(7*i+7,days)), datasets:[bar(weekly,'Seguros','#796bf6')]},
+    options:{responsive:true, maintainAspectRatio:false, labelSize:11.5, layout:{padding:{top:20}},
+      plugins:{legend:{display:false}}, scales:{x:categories, y:values}}});
+
+  const datasets = [bar(annual.current, String(year), '#796bf6')];
+  if (annual.hasPrevious) datasets.push(bar(annual.previous, String(year-1), themeColor('muted')));
+  datasets.push({type:'line', label:'Comissão '+year, data:commission, yAxisID:'y1', borderColor:'#22d3a5',
+    backgroundColor:'#22d3a5', cubicInterpolationMode:'monotone', pointRadius:3, borderWidth:2});
+  draw('monthly', {type:'bar', plugins:[datalabelsPlugin],
+    data:{labels:MESES_PT, datasets},
+    options:{responsive:true, maintainAspectRatio:false, labelSize:10, layout:{padding:{top:20}},
+      plugins:{legend, tooltip:{callbacks:{label:item => item.dataset.yAxisID === 'y1' ? item.dataset.label+': '+fmt(item.raw) : item.dataset.label+': '+item.raw}}},
+      scales:{x:categories, y:values,
+        y1:{position:'right', beginAtZero:true, grid:{display:false}, ticks:{color:themeColor('label'), callback:value => fmt(value).replace(',00','')}}}}});
+
+  draw('insurers', {type:'doughnut',
+    data:{labels:ranking.map(row=>row[0]), datasets:[{data:ranking.map(row=>row[1]), backgroundColor:ranking.map((_,i)=>palette[i % palette.length]), borderWidth:0}]},
+    options:{responsive:true, maintainAspectRatio:false, cutout:'68%', plugins:{legend:{display:false}}}});
 }
 
 function renderDashboard() {
@@ -949,15 +980,26 @@ function renderDashboard() {
   });
   const {contracts:thisMonth, commission:monthEarnings, received, pending} = summary;
   const period = singlePeriod ? 'mês' : 'período';
+  let before = null, beforeLabel = '';
+  if (singlePeriod) {
+    const prev = previousMonth(cy, cm);
+    before = productionSummary(policies, date => {
+      if (!validDate(date)) return false;
+      const [year,month] = date.split('-').map(Number);
+      return year === prev.year && month-1 === prev.month;
+    });
+    beforeLabel = MESES_PT[prev.month].toLowerCase();
+  }
   document.getElementById('dash-kpis').innerHTML = [
-    ['Seguros fechados no '+period, thisMonth.length, 'text', 'Início da vigência'],
-    ['Comissão do '+period, fmt(monthEarnings), 'accent2', 'Comissões contratadas'],
-    ['Já recebido', fmt(received), 'green', 'Data do recebimento'],
-    ['Falta receber', fmt(pending), 'orange', 'Pendente dos seguros do '+period]
-  ].map(([label,value,color,note]) => `
+    ['Seguros fechados no '+period, thisMonth.length, 'text', 'Início da vigência', 'policy', thisMonth.length, before?.contracts.length, false],
+    ['Comissão do '+period, fmt(monthEarnings), 'accent2', 'Comissões contratadas', 'coin', monthEarnings, before?.commission, true],
+    ['Já recebido', fmt(received), 'green', 'Data do recebimento', 'check', received, before?.received, true],
+    ['Falta receber', fmt(pending), 'orange', 'Pendente dos seguros do '+period, 'clock', pending, null, true]
+  ].map(([label,value,color,note,icon,now,old,isMoney]) => `
     <div class="stat-card">
-      <div class="stat-label">${label}</div>
+      <div class="kpi-top"><span class="kpi-icon" style="color:var(--${color === 'text' ? 'accent2' : color})">${KPI_ICONS[icon]}</span><div class="stat-label">${label}</div></div>
       <div class="stat-value" style="color:var(--${color})">${value}</div>
+      ${kpiDelta(now, old, isMoney, beforeLabel)}
       <div class="kpi-note">${note}</div>
     </div>`).join('');
 
@@ -980,19 +1022,19 @@ function renderDashboard() {
 
       const goals = loadGoals();
       const goalNote = (value, target, text) => target > 0
-        ? `<div class="goal-pct" style="margin-top:6px">${goalPercent(value,target)}% da meta de ${text}</div>` : '';
+        ? `<div class="goal-pct">${goalPercent(value,target)}% da meta de ${text}</div>` : '';
       projBlock.style.display = '';
       document.getElementById('dash-projection-body').innerHTML = `
-        <div class="perf-metric">
-          <div class="perf-label">Seguros Projetados</div>
-          <div class="perf-val">${projectedQty}</div>
-          <div style="font-size:11px;color:var(--muted2);margin-top:4px">${avg} por dia útil · ${fmtWd(remainingWd)} dias úteis restantes</div>
+        <div class="proj-line">
+          <span class="perf-label">Seguros projetados</span>
+          <strong class="syne">${projectedQty}</strong>
+          <small>${avg} por dia útil · ${fmtWd(remainingWd)} dias úteis restantes</small>
           ${goalNote(projectedQty, goals.qty, goals.qty+' seguros')}
         </div>
-        <div class="perf-metric">
-          <div class="perf-label">Comissão Projetada</div>
-          <div class="syne" style="font-size:22px;font-weight:800;color:var(--green)">${fmt(projectedEarnings)}</div>
-          <div style="font-size:11px;color:var(--muted2);margin-top:4px">${fmt(thisMonth.length ? monthEarnings/thisMonth.length : 0)} por seguro</div>
+        <div class="proj-line">
+          <span class="perf-label">Comissão projetada</span>
+          <strong class="syne" style="color:var(--green)">${fmt(projectedEarnings)}</strong>
+          <small>${fmt(thisMonth.length ? monthEarnings/thisMonth.length : 0)} por seguro</small>
           ${goalNote(projectedEarnings, goals.val, fmt(goals.val))}
         </div>
       `;
