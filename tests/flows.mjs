@@ -9,7 +9,7 @@ const elements=new Map();
 function element(id='') {return {id,value:'',dataset:{},options:[],style:{},textContent:'',innerHTML:'',children:[],labels:[],disabled:false,add(...a){this.children.push(...a);},append(...a){this.children.push(...a);},replaceChildren(...a){this.children=a;},setAttribute(){},hasAttribute(){return false;},querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},focus(){},getClientRects(){return [1];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},getContext(){return {};}};}
 const document={documentElement:{dataset:{},style:{}},getElementById(id){if(!elements.has(id))elements.set(id,element(id));return elements.get(id);},querySelectorAll(){return [];},querySelector(){return null;},createElement(){return element();},addEventListener(){},activeElement:null};
 const memory=new Map();let storageFail=false;
-const context=vm.createContext({console,document,localStorage:{getItem:k=>memory.get(k)??null,setItem(k,v){if(storageFail)throw Error('quota');memory.set(k,v);}},navigator:{onLine:false},crypto:webcrypto,window:{addEventListener(){}},setInterval(){},setTimeout(){return 1;},clearTimeout(){},Option:function(text,value){this.text=text;this.value=value;},MutationObserver:class {observe(){}},Chart:class {constructor(){this.destroy=()=>{};}},URL,Blob,location:{protocol:'https:',origin:'https://example.test',pathname:'/'},getComputedStyle:()=>({display:'none'})});
+const context=vm.createContext({console,document,localStorage:{getItem:k=>memory.get(k)??null,setItem(k,v){if(storageFail)throw Error('quota');memory.set(k,v);}},navigator:{onLine:false},crypto:webcrypto,window:{addEventListener(){}},setInterval(){},setTimeout(){return 1;},clearTimeout(){},Option:function(text,value){this.text=text;this.value=value;},MutationObserver:class {observe(){}},Chart:class {constructor(canvas,config){Object.assign(this,config);this.destroy=()=>{};}},URL,Blob,location:{protocol:'https:',origin:'https://example.test',pathname:'/'},getComputedStyle:()=>({display:'none'})});
 code.forEach((s,i)=>vm.runInContext(s,context,{filename:['domain','storage','app','improvements'][i]+'.js'}));
 const run=s=>vm.runInContext(s,context);
 const sample={id:webcrypto.randomUUID(),clientName:'Cliente teste',cpf:'52998224725',clientContact:'11999999999',clientId:'doc:52998224725',vehiclePlate:'ABC1D23',vehicleModel:'Carro teste',insurer:'Teste',validityStart:'2026-01-01',validityEnd:'2027-01-01',premiumAmount:1000,commissionRate:10,commissionAmount:100,brokerEarning:100,monthlyInstallment:100,paymentMethod:'Pix',commissionStatus:'Pendente',createdAt:1,receipts:[],renewal:{},expectedReceiptDate:'2026-02-02'};
@@ -183,6 +183,138 @@ await test('Seguro iniciado no mês aparece mesmo com comissão prevista no mês
   run('selectAllCommissions(true);');assert.equal(run('[...selectedCommissions].join()'),'october');
   document.getElementById('paid-clients-paste').value='Cliente Outubro';run('analyzePastedCommissions();');assert.equal(run('[...selectedCommissions].join()'),'october');
   assert(document.getElementById('cash-kpis').innerHTML.includes('100,00'));
+});
+
+const htmlOf = id => document.getElementById(id).innerHTML;
+const cardValues = id => Array.from(htmlOf(id).matchAll(/class="stat-value"[^>]*>([^<]+)/g), m=>m[1]);
+const json = expression => JSON.parse(run('JSON.stringify('+expression+')'));
+
+await test('Dashboard e Financeiro usam vigência, saldos parciais e data efetiva',()=>{
+  run(`hydrateAccount('dashboard-test'); selectedMonths=[0]; selectedYears=[2026];
+    cashflowMonth=0; cashflowYear=2026;
+    policies=[
+      {...sample,id:'partial',receipts:[{amount:25,date:'2026-01-10'}]},
+      {...sample,id:'paid',brokerEarning:150,commissionStatus:'Recebida',receipts:[{amount:150,date:'2026-02-03'}]},
+      {...sample,id:'old',validityStart:'2025-12-01',commissionStatus:'Recebida',receipts:[{amount:100,date:'2026-01-02'}]}
+    ];renderCashflow();renderDashboard();`);
+  const values=cardValues('dash-kpis');
+  assert.deepEqual(values,['2',run('fmt(250)'),run('fmt(125)'),run('fmt(75)')]);
+  assert.deepEqual(values.slice(2),cardValues('cash-kpis').slice(0,2));
+  assert.doesNotMatch(htmlOf('dash-kpis'),/Despesas|Saldo/);
+});
+
+await test('Ações separam hoje, 7, 8 e 30 dias e excluem 31, encerradas e quitadas',()=>{
+  run(`policies=[31,30,8,7,0,-1].map(days=>({...sample,id:String(days),validityEnd:localDate(new Date(2026,0,1+days))}));
+    policies.push({...sample,id:'late',expectedReceiptDate:'2025-12-31',receipts:[{amount:30,date:'2025-12-31'}]},
+      {...sample,id:'today',expectedReceiptDate:'2026-01-01'},
+      {...sample,id:'paid',expectedReceiptDate:'2025-12-31',receipts:[{amount:100,date:'2025-12-31'}]},
+      {...sample,id:'renewed',validityEnd:'2026-01-02',renewal:{stage:'Renovado'}},
+      {...sample,id:'refused',validityEnd:'2026-01-03',renewal:{stage:'Recusado'}});`);
+  assert.deepEqual(json("urgentActions(policies,'2026-01-01').map(a=>[a.policy.id,a.window||a.type])"),
+    [['late','late'],['0',7],['7',7],['8',30],['30',30]]);
+});
+
+await test('Dashboard limita por urgência a cinco e Próximas ações exibe todas',()=>{
+  run(`policies=Array.from({length:10},(_,i)=>({...sample,id:String(i),clientName:'Nome'+i,
+    validityEnd:'',expectedReceiptDate:'2000-01-'+String(10-i).padStart(2,'0')}));
+    renderDashboard();renderActionCenter();`);
+  assert.deepEqual(Array.from(htmlOf('dash-today').matchAll(/<strong>(Nome\d)/g),m=>m[1]),['Nome9','Nome8','Nome7','Nome6','Nome5']);
+  assert.equal(document.getElementById('action-center').children.filter(e=>e.className==='action-row').length,10);
+});
+
+await test('WhatsApp normaliza DDI e codifica nome, placa, seguradora e vencimento',()=>{
+  run(`preferences.brokerName='João & Cia';
+    renderToday([{type:'renewal',date:sample.validityEnd,window:7,days:4,
+      policy:{...sample,clientContact:'+55 (11) 99999-9999',insurer:'A & B'}}]);`);
+  const link=htmlOf('dash-today').match(/href="([^"]+)"/)[1];
+  assert.match(link,/^https:\/\/wa\.me\/5511999999999\?text=Ol%C3%A1/);
+  assert(link.includes('Jo%C3%A3o%20%26%20Cia'));
+  assert.match(new URL(link).searchParams.get('text'),/João & Cia.*ABC1D23.*A & B.*01\/01\/2027/);
+  assert.match(run("actionWhatsApp({...sample,clientContact:'(55) 3333-4444'},'late')"),/^https:\/\/wa\.me\/555533334444\?text=/);
+});
+
+await test('Ação sem telefone fica desabilitada e lista vazia é neutra',()=>{
+  run("renderToday([{type:'late',policy:{...sample,clientContact:''},date:'2026-01-01'}])");
+  assert.match(htmlOf('dash-today'),/disabled.*Sem telefone/);
+  assert.doesNotMatch(htmlOf('dash-today'),/wa\.me/);
+  run('renderToday([])');
+  assert.match(htmlOf('dash-today'),/Nada urgente hoje/);
+});
+
+await test('Metas exibem só as barras configuradas e permitem definir a primeira',()=>{
+  run('writeScoped(LS_GOALS,{qty:20,val:2000});renderGoals(4,500)');
+  assert.match(htmlOf('dash-goals-bars'),/4 de 20 seguros.*value="20".*value="25"/);
+  run('writeScoped(LS_GOALS,{qty:20});renderGoals(4,500)');
+  assert.equal(htmlOf('dash-goals-bars').match(/<progress/g).length,1);
+  run('writeScoped(LS_GOALS,{});renderGoals(4,500)');
+  assert.equal(htmlOf('dash-goals-bars'),'');
+  assert.equal(document.getElementById('btn-goal-edit').textContent,'definir meta');
+});
+
+await test('Taxa de renovação sem base elegível não gera alerta',()=>{
+  run('policies=[];renderDashboard()');
+  assert.match(htmlOf('dash-renewal-card'),/sem vencimentos no período/);
+  assert.doesNotMatch(htmlOf('dash-renewal-card'),/0%|Atenção|red/);
+});
+
+await test('Semanas agrupam dias 1 a 7 até a última semana parcial',()=>{
+  run(`policies=[1,7,8,14,15,21,22,28,29,31].map(d=>({...sample,validityStart:localDate(new Date(2026,0,d))}));renderDashboard()`);
+  assert.deepEqual(json('_charts.weekly.data.datasets[0].data'),[2,2,2,2,2]);
+  assert.equal(run('_charts.weekly.data.labels[4]'),'29 a 31');
+  assert.deepEqual(json('weeklySales([],28)'),[0,0,0,0]);
+});
+
+await test('Comparativo anual sem dados anteriores ou com data inválida não gera NaN',()=>{
+  run(`policies=[{...sample,validityStart:localDate()},{...sample,validityStart:'inválida'}];renderDashboard()`);
+  const year=run('new Date().getFullYear()');
+  assert(document.getElementById('chart-monthly-title').textContent.includes('sem dados de '+(year-1)));
+  assert.equal(run('_charts.monthly.data.datasets.length'),1);
+  assert.equal(run('_charts.monthly.data.datasets[0].label'),String(year));
+  assert(![...elements.values()].some(e=>/NaN/.test(e.textContent+e.innerHTML)));
+  run("policies.push({...sample,validityStart:(new Date().getFullYear()-1)+'-12-31'});renderDashboard()");
+  assert.equal(run('_charts.monthly.data.datasets[1].data[11]'),1);
+});
+
+await test('Seguradoras em barras horizontais agrupam excedentes em Outras',()=>{
+  run(`policies='ABCDEFGHIJAJK'.split('').map(insurer=>({...sample,insurer}));renderDashboard()`);
+  assert.equal(run('_charts.insurers.options.indexAxis'),'y');
+  assert.deepEqual(json('_charts.insurers.data.labels'),['A','J','B','C','D','E','F','G','Outras']);
+  assert.deepEqual(json('_charts.insurers.data.datasets[0].data'),[2,2,1,1,1,1,1,1,3]);
+});
+
+await test('Projeção multiplica a média contratada pela quantidade já arredondada',()=>{
+  assert.deepEqual(json('projectMonth(4,450,12,22)'),{quantity:7,earnings:787.5});
+  assert.deepEqual(json('projectMonth(4,1100,12,22)'),{quantity:7,earnings:1925});
+  assert.deepEqual(json('projectMonth(0,0,0,22)'),{quantity:0,earnings:0});
+});
+
+await test('Login e rodapé exibem a assinatura ARC e trocam o SVG com o tema',async()=>{
+  const originalQuery=document.querySelectorAll;
+  try {
+    for (const file of ['index.html','previa-ajustes.html']) {
+      const html=await fs.readFile(new URL(file,root),'utf8');
+      assert.doesNotMatch(html,/v3\.0\s*·\s*Gestão de seguros/i);
+      const logos=['id="auth-overlay"','class="sidebar-footer"'].map((marker,i)=>{
+        const area=html.split(marker)[1].split(i?'</aside>':'<!-- ═══ APP')[0];
+        assert(area.includes('Desenvolvido por'));
+        const tag=area.match(/<img [^>]*data-arc-logo[^>]*>/)[0];
+        assert(tag.includes('alt="Agência ARC"'));
+        const attr=name=>tag.match(new RegExp(name+'="([^"]+)"'))[1];
+        return {src:attr('src'),dataset:{light:attr('data-light'),dark:attr('data-dark')}};
+      });
+      const source=async name=>{
+        const path='assets/marca/arc-horizontal-'+name+'.svg';
+        const svg=await fs.readFile(new URL(path,root));
+        return file==='index.html'?path:'data:image/svg+xml;base64,'+svg.toString('base64');
+      };
+      const dark=await source('branco'),light=await source('cor-claro');
+      document.querySelectorAll=selector=>selector==='[data-arc-logo]'?logos:[];
+      run("setColorTheme('dark');toggleColorTheme()");
+      assert(logos.every(logo=>logo.src===light));
+      run('toggleColorTheme()');
+      assert(logos.every(logo=>logo.src===dark));
+    }
+  } finally { document.querySelectorAll=originalQuery; }
 });
 
 console.log(results.map(name=>'OK: '+name).join('\n'));

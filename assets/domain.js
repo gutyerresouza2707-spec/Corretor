@@ -89,3 +89,68 @@ function matchPastedCommissions(text,list) {
     return {...base,candidates:[p],status:duplicate?'duplicate':'matched',policyId:p.id};
   });
 }
+
+// A vigência define a produção e o saldo pendente. O caixa usa cada pagamento.
+function productionSummary(list, matches) {
+  const contracts = list.filter(p => matches(p.validityStart));
+  const commission = contracts.reduce((sum,p) =>
+    sum + (p.commissionStatus === 'Cancelado' ? 0 : Number(p.brokerEarning) || 0), 0);
+  const pending = contracts.filter(canReceiveCommission).reduce((sum,p) => sum + remainingCommission(p), 0);
+  return {contracts, commission:money(commission), pending:money(pending), received:receiptsInPeriod(list,matches)};
+}
+
+function projectMonth(count, commission, elapsed, total) {
+  const quantity = elapsed > 0 ? Math.round(count * total / elapsed) : 0;
+  return {quantity, earnings:count ? money(commission / count * quantity) : 0};
+}
+
+function urgentActions(list, today = localDate()) {
+  const actions = [];
+  for (const policy of list) {
+    const end = policy.validityEnd;
+    if (validDate(end) && !['Renovado','Recusado'].includes(policy.renewal?.stage)) {
+      // Duas datas ISO sem hora evitam diferenças de fuso e horário de verão.
+      const days = (Date.parse(end) - Date.parse(today)) / 86400000;
+      if (days >= 0 && days <= 30) {
+        actions.push({policy, type:'renewal', date:end, days, window:days <= 7 ? 7 : 30});
+      }
+    }
+    if (canReceiveCommission(policy)) {
+      const date = expectedReceiptDate(policy);
+      if (validDate(date) && date < today) actions.push({policy, type:'late', date});
+    }
+  }
+  return actions.sort((a,b) => a.date.localeCompare(b.date));
+}
+
+function weeklySales(contracts, daysInMonth) {
+  const counts = Array(Math.ceil(daysInMonth / 7)).fill(0);
+  for (const p of contracts) {
+    const day = Number(p.validityStart.slice(8));
+    if (day >= 1 && day <= daysInMonth) counts[Math.floor((day-1)/7)]++;
+  }
+  return counts;
+}
+
+function annualSales(list, year) {
+  const current = Array(12).fill(0), previous = Array(12).fill(0);
+  for (const p of list) {
+    if (!validDate(p.validityStart)) continue;
+    const [y,m] = p.validityStart.split('-').map(Number);
+    if (y === year) current[m-1]++;
+    if (y === year-1) previous[m-1]++;
+  }
+  return {current, previous, hasPrevious:previous.some(Boolean)};
+}
+
+function insurerRanking(contracts) {
+  const counts = new Map();
+  for (const p of contracts) {
+    const name = p.insurer?.trim() || 'Não informada';
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  const sorted = [...counts].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0],'pt-BR'));
+  const rows = sorted.slice(0,8);
+  if (sorted.length > 8) rows.push(['Outras', sorted.slice(8).reduce((sum,row) => sum+row[1],0)]);
+  return rows;
+}

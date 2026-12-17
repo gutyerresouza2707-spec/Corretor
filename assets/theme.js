@@ -7,6 +7,9 @@ function themeColor(role) {
     : (light?'#64647c':'#9999aa');
 }
 function updateThemeControls() {
+  document.querySelectorAll('[data-arc-logo]').forEach(logo=>{
+    logo.src=logo.dataset[currentColorTheme];
+  });
   document.querySelectorAll('[data-theme-toggle]').forEach(button=>{
     button.textContent=currentColorTheme==='light'?'Modo escuro':'Modo claro';
     button.setAttribute('aria-label','Ativar '+(currentColorTheme==='light'?'modo escuro':'modo claro'));

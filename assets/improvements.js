@@ -37,23 +37,53 @@ function selectRegisteredClient() {
   const c=clientRegistry.find(c=>c.id===document.getElementById('f-clientId').value);if(!c)return;
   document.getElementById('f-clientName').value=c.name;document.getElementById('f-cpf').value=c.document||'';document.getElementById('f-clientContact').value=c.contact||'';
 }
+function actionWhatsApp(p, type) {
+  let phone = String(p.clientContact || '').replace(/\D/g,'');
+  if (phone.length > 11 && phone.startsWith('55')) phone = phone.slice(2);
+  if (!/^\d{10,11}$/.test(phone)) return '';
+  const name = (p.clientName || '').trim().split(/\s+/)[0];
+  const intro = 'Olá' + (name ? ', '+name : '') + '! Aqui é ' + (preferences.brokerName || 'seu corretor') + '. ';
+  const details = [p.vehiclePlate, p.insurer].filter(Boolean).join(' / ');
+  const subject = 'seguro' + (details ? ' ('+details+')' : '');
+  const message = type === 'renewal'
+    ? 'Aviso que o '+subject+' vence em '+fmtDate(p.validityEnd)+'. Podemos conversar sobre a renovação?'
+    : 'Poderia confirmar se o pagamento referente ao '+subject+' foi realizado?';
+  return 'https://wa.me/55'+phone+'?text='+encodeURIComponent(intro+message);
+}
+
+function renderToday(actions) {
+  const target = document.getElementById('dash-today');
+  target.innerHTML = actions.slice(0,5).map(({policy:p,type,date,window:limit,days}) => {
+    const href = actionWhatsApp(p,type);
+    const label = type === 'late' ? 'Comissão atrasada · '+fmt(remainingCommission(p))
+      : 'Renovação · '+(days === 0 ? 'vence hoje' : 'até '+limit+' dias');
+    const detail = [p.clientName,p.vehiclePlate,p.insurer].filter(Boolean).join(' · ');
+    const button = href
+      ? '<a class="dash-contact" target="_blank" rel="noopener noreferrer" href="'+escapeHTML(href)+'">WhatsApp</a>'
+      : '<span class="dash-no-phone" title="Cadastre o telefone com DDD"><button class="dash-contact" disabled>WhatsApp</button><small>Sem telefone válido</small></span>';
+    return '<li><div><strong>'+escapeHTML(detail)+'</strong><span class="dash-due '+(type==='late'?'late':limit===7?'soon':'')+'">'+label+' · '+fmtDate(date)+'</span></div>'+button+'</li>';
+  }).join('') || '<li>Nada urgente hoje</li>';
+}
+
 function renderActionCenter() {
   const container=document.getElementById('action-center');if(!container)return;container.replaceChildren();
   const today=localDate();
-  const renewals=policies.filter(p=>{const s=getStatus(p.validityEnd);return s.label==='A Vencer' && !['Renovado','Recusado'].includes(p.renewal?.stage);});
-  const late=policies.filter(p=>p.commissionStatus==='Pendente' && expectedReceiptDate(p) && expectedReceiptDate(p)<today);
+  const actions=urgentActions(policies,today);
+  const lateCount=actions.filter(a=>a.type==='late').length;
   const tasks=policies.filter(p=>p.renewal?.nextAction && p.renewal.nextAction<=today && !['Renovado','Recusado'].includes(p.renewal.stage));
   const legacy=policies.filter(p=>isPaid(p.commissionStatus)&&!(p.receipts||[]).length);
   const heading=document.createElement('h2');heading.textContent='Próximas ações';container.append(heading);
-  const summary=document.createElement('p');summary.textContent=renewals.length+' renovações próximas • '+late.length+' comissões atrasadas • '+tasks.length+' retornos para hoje';container.append(summary);
-  for(const p of [...new Map([...tasks,...late,...renewals].map(p=>[p.id,p])).values()].slice(0,8)) {
+  const summary=document.createElement('p');summary.textContent=(actions.length-lateCount)+' renovações próximas • '+lateCount+' comissões atrasadas • '+tasks.length+' retornos para hoje';container.append(summary);
+  const scheduled=new Set(actions.filter(a=>a.type==='renewal').map(a=>a.policy.id));
+  for(const policy of tasks) if(!scheduled.has(policy.id)) actions.push({policy,type:'task',date:policy.renewal.nextAction});
+  for(const {policy:p,type,date} of actions) {
     const row=document.createElement('div');row.className='action-row';
-    const label=document.createElement('span');label.textContent=p.clientName+' • '+p.vehiclePlate+(late.includes(p)?' • comissão atrasada '+fmt(remainingCommission(p)):' • '+(p.renewal?.stage||'A contatar'));
-    const button=document.createElement('button');button.className='btn-ghost';button.textContent=late.includes(p)?'Recebimento':'Acompanhar';button.onclick=()=>late.includes(p)?openReceiptDialog(p.id):openRenewalDialog(p.id);
+    const late=type==='late';
+    const label=document.createElement('span');label.textContent=p.clientName+' • '+p.vehiclePlate+' • '+fmtDate(date)+' • '+(late?'comissão atrasada '+fmt(remainingCommission(p)):(p.renewal?.stage||'A contatar'));
+    const button=document.createElement('button');button.className='btn-ghost';button.textContent=late?'Recebimento':'Acompanhar';button.onclick=()=>late?openReceiptDialog(p.id):openRenewalDialog(p.id);
     row.append(label,button);container.append(row);
   }
   if(legacy.length){const warn=document.createElement('p');warn.className='migration-note';warn.textContent=legacy.length+' apólice(s) marcada(s) como recebida(s) na versão anterior sem data confirmada. Confirme as datas em Financeiro → Consultar outras apólices e recebimentos antigos; esses valores não entram no caixa até a confirmação.';container.append(warn);}
-  renderOperationsPanel();
 }
 let renewalPolicyId=null;
 function openRenewalDialog(id) {
@@ -129,7 +159,7 @@ function saveSettings(event) {
   event.preventDefault();const rules=document.getElementById('settings-rules').value.split('\n').filter(s=>s.trim()).map(s=>{const parts=s.split(';');return {insurer:parts[0].trim(),amount:Number((parts[1]||'').replace(',','.'))};});
   if(rules.some(r=>!r.insurer||!Number.isFinite(r.amount)||r.amount<0)){showNotif('Use Seguradora;valor em cada linha.','error');return;}
   const next={brokerName:document.getElementById('settings-broker').value.trim(),commissionRules:rules};
-  try{writeScoped('preferences',next);preferences=next;hideDialog('settings-dialog');showNotif('Configurações salvas neste dispositivo. Incluídas no backup.');}catch{showNotif('Não foi possível salvar.','error');}
+  try{writeScoped('preferences',next);preferences=next;hideDialog('settings-dialog');if(activeTab==='dashboard')renderToday(urgentActions(policies));showNotif('Configurações salvas neste dispositivo. Incluídas no backup.');}catch{showNotif('Não foi possível salvar.','error');}
 }
 async function recoverPassword() {
   const email=document.getElementById('auth-email').value.trim();if(!email){showNotif('Preencha seu e-mail para recuperar a senha.','error');return;}

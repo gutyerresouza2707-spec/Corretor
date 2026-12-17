@@ -1,6 +1,6 @@
 # CorretorPro v3
 
-Abra index.html (o arquivo index (6).html também foi atualizado). Mantenha assets/ junto ao HTML. index.original.html preserva a versão anterior.
+Abra index.html. Mantenha assets/ junto ao HTML. index.original.html preserva a versão anterior.
 
 ## Antes de usar com dados reais
 
@@ -29,7 +29,7 @@ As chaves locais cp_policies, cp_expenses e cp_goals da versão anterior não id
 ## Limites e validação
 
 Não foi aplicado SQL nem foram alteradas contas ou dados reais. Não existe configuração de implantação neste diretório.
-O navegador de testes não está disponível nesta sessão; a validação local cobre sintaxe e cenários de negócio com banco e armazenamento simulados, não substitui a conferência visual ou integração real.
+Os testes locais usam dados simulados e não cobrem a integração com o banco real.
 Em edição simultânea da mesma apólice em dispositivos distintos, a última gravação prevalece; resolução de conflitos e auditoria no servidor exigem uma evolução adicional.
 
 ## Testes locais
@@ -43,8 +43,6 @@ Os testes usam armazenamento, DOM e Supabase simulados, sem enviar dados para o 
 - Apólices: status visual de comissão não recebida, parcialmente recebida, recebida ou cancelada. Recebimentos antigos sem data continuam identificados para reconciliação.
 - No **Financeiro**, selecione comissões pendentes e use **Receber selecionadas**. Revise o total e informe a data efetiva; o lote quita somente o saldo restante, preservando os recebimentos anteriores. A seleção se restringe aos resultados visíveis e é limpa ao trocar de conta.
 - O lote inteiro é persistido na fila local antes da atualização visual; erros no armazenamento não aplicam recebimentos. A sincronização no servidor continua por registro, com repetição idempotente.
-- Dashboard: novo indicador de comissões recebidas, espaçamento e hierarquia refinados, mantendo as cores e fontes originais.
-- Abra previa-ajustes.html para experimentar a interface com dados fictícios e armazenamento em memória; recarregar reinicia o exemplo. Não se conecta ao Supabase. Os gráficos e fontes usam os CDNs já adotados pelo projeto.
 
 ## Conferência da planilha mensal no Financeiro
 
@@ -60,9 +58,23 @@ Use **Modo claro / Modo escuro** no menu **Opções** do rodapé lateral ou na t
 
 As ferramentas Sincronizar, Exportar backup, Restaurar backup, Configurações e Modo claro/escuro ficam recolhidas no menu **Opções**, no rodapé da navegação lateral. O estado da sincronização aparece discretamente junto ao menu. No celular, abra a navegação pelo botão de menu.
 
+## Dashboard
+
+Abra **previa-ajustes.html** para experimentar o Dashboard com dados fictícios. A prévia usa armazenamento em memória e reinicia ao recarregar. Os gráficos e as fontes usam os CDNs do aplicativo. A prévia não cria uma conexão com o Supabase.
+
+O filtro inicia no mês atual. Seguros fechados são os contratos com início de vigência no período. Comissão do mês soma os ganhos contratados, excluindo comissões canceladas. Falta receber considera apenas o saldo pendente desses contratos, descontando pagamentos parciais. Já recebido usa a data efetiva de cada pagamento, inclusive de seguros iniciados em outros meses. Por isso, a soma dos dois últimos cartões pode diferir da comissão contratada. Despesas e saldo ficam no Financeiro.
+
+**O que fazer hoje** mostra até cinco ações, da data mais antiga à mais próxima. Entram comissões atrasadas com saldo e renovações em aberto com vencimento de hoje até 7 dias ou de 8 a 30 dias, independentemente do filtro de produção. **ver todas** abre a lista completa em Próximas ações. O botão WhatsApp usa o telefone com DDD e o nome salvo em Configurações. Revise o texto antes de enviar.
+
+Em **definir meta** ou **Editar metas**, configure quantidade de seguros e comissão mensal. Cada barra compara a produção selecionada com a respectiva meta. Sem vencimentos elegíveis na janela de renovação, o painel exibe uma mensagem neutra.
+
+A projeção do mês atual estima o número de seguros pelo ritmo dos dias úteis decorridos e arredonda para o inteiro mais próximo. A comissão projetada é a comissão contratada média por seguro multiplicada por essa quantidade. Na prévia, R$ 1.100,00 em quatro seguros dão R$ 275,00 por seguro. Para sete seguros, a projeção seria R$ 1.925,00.
+
+O gráfico semanal agrupa os dias de cada mês em 1 a 7, 8 a 14, 15 a 21, 22 a 28 e, quando houver, 29 até o fim. O comparativo mostra o ano atual e o anterior mês a mês. O gráfico horizontal destaca as oito seguradoras com mais seguros no período e reúne as demais em **Outras**.
+
 ## Próximas ações
 
-As tarefas, comissões atrasadas, renovações próximas e o aviso de recebimentos antigos sem data ficam na aba **Próximas ações**, no menu lateral. O dashboard mantém os indicadores e gráficos, sem o bloco de tarefas.
+A aba reúne todas as ações do Dashboard, retornos agendados até hoje e o aviso de recebimentos antigos sem data. Use **Recebimento** para conferir uma comissão ou **Acompanhar** para atualizar uma renovação.
 
 ## Financeiro: conciliação mensal
 

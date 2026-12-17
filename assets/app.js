@@ -196,10 +196,9 @@ function isPaid(status) {
 }
 
 function getStatus(endDate) {
-  if (!endDate) return { label:'Sem data', cls:'pill-red', icon:'⚠', daysLeft:null };
+  if (!validDate(endDate)) return { label:'Sem data', cls:'pill-red', icon:'⚠', daysLeft:null };
   const today = new Date(); today.setHours(0,0,0,0);
-  const end   = new Date(endDate);
-  const diff  = Math.ceil((end - today) / 86400000);
+  const diff = (Date.parse(endDate) - Date.parse(localDate(today))) / 86400000;
   if (diff < 0)   return { label:'Vencido',  cls:'pill-red',    daysLeft:diff };
   if (diff <= 30) return { label:'A Vencer', cls:'pill-orange', daysLeft:diff };
   return              { label:'Ativo',     cls:'pill-green',  daysLeft:diff };
@@ -227,6 +226,7 @@ function navigate(tab) {
   activeTab = tab;
   // Close sidebar on mobile
   document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('hamburger').setAttribute('aria-expanded','false');
   document.getElementById('mobile-overlay').classList.remove('show');
   render();
 }
@@ -457,7 +457,8 @@ function clearSearch() {
 ═══════════════════════════════════════════════════════════════ */
 function render() {
   migrateClientRegistry();
-  renderActionCenter();
+  if (activeTab==='actions') renderActionCenter();
+  if (activeTab==='cashflow') renderOperationsPanel();
   renderBadge();
   if (activeTab==='dashboard') renderDashboard();
   if (activeTab==='list')      renderList();
@@ -479,10 +480,9 @@ function destroyChart(id) {
 }
 
 const MESES_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-const DIAS_SEMANA_PT = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 
 function parseValidityStart(p) {
-  if (!p.validityStart) return null;
+  if (!validDate(p.validityStart)) return null;
   const [y,m,d] = p.validityStart.split('-').map(Number);
   return new Date(y, m-1, d);
 }
@@ -576,58 +576,17 @@ function cancelGoalEdit() {
   document.getElementById('goal-edit-form').style.display = 'none';
 }
 
-function renderGoals(thisMonthCount, monthEarnings) {
-  const goals = loadGoals();
-  const barsEl = document.getElementById('dash-goals-bars');
-  const titleEl = document.getElementById('dash-goals-title');
-  if (!barsEl) return;
-
-  if (!goals.qty && !goals.val) {
-    barsEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:12px 0;font-size:13px;color:var(--muted)">Nenhuma meta definida ainda. Clique em <strong style="color:var(--accent2)">Editar metas</strong> para começar.</div>`;
-    if (titleEl) titleEl.textContent = 'Metas do Mês';
-    return;
-  }
-
-  const pctQty = goals.qty > 0 ? Math.min((thisMonthCount / goals.qty) * 100, 100) : 0;
-  const pctVal = goals.val > 0 ? Math.min((monthEarnings / goals.val) * 100, 100) : 0;
-
-  const bar = (pct, color) => `
-    <div style="height:8px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden;margin:10px 0 6px">
-      <div style="height:100%;width:${pct.toFixed(1)}%;background:${color};border-radius:99px;transition:width .5s"></div>
-    </div>`;
-
-  const colorQty = pctQty >= 100 ? 'var(--green)' : pctQty >= 70 ? 'var(--accent2)' : 'var(--orange)';
-  const colorVal = pctVal >= 100 ? 'var(--green)' : pctVal >= 70 ? 'var(--accent2)' : 'var(--orange)';
-
-  if (titleEl) {
-    const avg = ((pctQty + pctVal) / 2).toFixed(0);
-    titleEl.textContent = `Metas do Mês — ${avg}% concluído`;
-  }
-
-  barsEl.innerHTML = `
-    <div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline">
-        <span style="font-size:12px;color:var(--muted2);font-weight:600">Seguros fechados</span>
-        <span style="font-size:11px;color:${colorQty};font-weight:700">${pctQty.toFixed(0)}%</span>
-      </div>
-      ${bar(pctQty, colorQty)}
-      <div style="display:flex;justify-content:space-between">
-        <span style="font-size:22px;font-weight:700;color:${colorQty}">${thisMonthCount}</span>
-        <span style="font-size:12px;color:var(--muted);align-self:flex-end;margin-bottom:2px">meta: ${goals.qty}</span>
-      </div>
-    </div>
-    <div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline">
-        <span style="font-size:12px;color:var(--muted2);font-weight:600">Comissão a receber</span>
-        <span style="font-size:11px;color:${colorVal};font-weight:700">${pctVal.toFixed(0)}%</span>
-      </div>
-      ${bar(pctVal, colorVal)}
-      <div style="display:flex;justify-content:space-between">
-        <span style="font-size:18px;font-weight:700;color:${colorVal}">${fmt(monthEarnings)}</span>
-        <span style="font-size:12px;color:var(--muted);align-self:flex-end;margin-bottom:2px">meta: ${fmt(goals.val)}</span>
-      </div>
-    </div>
-  `;
+function renderGoals(count, commission) {
+  const {qty, val} = loadGoals();
+  const hasGoal = qty > 0 || val > 0;
+  document.getElementById('dash-goals-block').classList.toggle('no-goals', !hasGoal);
+  document.getElementById('dash-goals-title').hidden = !hasGoal;
+  document.getElementById('btn-goal-edit').textContent = hasGoal ? 'Editar metas' : 'definir meta';
+  const bar = (current, target, label) => target > 0
+    ? '<label>'+escapeHTML(label)+'<progress max="100" value="'+Math.min(100,current/target*100)+'"></progress></label>' : '';
+  document.getElementById('dash-goals-bars').innerHTML =
+    bar(count, qty, count+' de '+qty+' seguros') +
+    bar(commission, val, fmt(commission)+' de '+fmt(val)+' em comissão');
 }
 
 /* ── TAXA DE RENOVAÇÃO ── */
@@ -659,7 +618,7 @@ function calcRenewalRate(windowMonths = 12) {
     if (['Renovado','Recusado'].includes(refPolicy.renewal?.stage)) return {renewed:refPolicy.renewal.stage==='Renovado',auto:false};
     const renewed = sorted.some(p => {
       if (!p.validityStart || p.id===refPolicy.id || (refPolicy.vehiclePlate && p.vehiclePlate!==refPolicy.vehiclePlate)) return false;
-      const diff = (new Date(p.validityStart) - refEnd) / 86400000;
+      const diff = (Date.parse(p.validityStart) - Date.parse(localDate(refEnd))) / 86400000;
       return diff >= -15 && diff <= GRACE;
     });
     return { renewed, auto:false };
@@ -676,14 +635,14 @@ function calcRenewalRate(windowMonths = 12) {
 
       // Vencimentos dentro da janela (decisão já fechada)
       const exps = sorted.filter(p => {
-        const end = new Date(p.validityEnd); end.setHours(0,0,0,0);
+        const end = new Date(p.validityEnd+'T00:00:00');
         return end >= wStart && end <= wEnd;
       });
       if (!exps.length) return;
 
       eligible++;
       const ref = exps[exps.length-1];
-      const refEnd = new Date(ref.validityEnd); refEnd.setHours(0,0,0,0);
+      const refEnd = new Date(ref.validityEnd+'T00:00:00');
       const { renewed, auto } = clientRenewedAfter(sorted, refEnd, ref);
 
       if (collectLists) {
@@ -707,7 +666,7 @@ function calcRenewalRate(windowMonths = 12) {
   Object.values(groups).forEach(clientPolicies => {
     const sorted = clientPolicies.filter(p=>p.validityStart && p.validityEnd);
     const hasRecent = sorted.some(p => {
-      const end = new Date(p.validityEnd); end.setHours(0,0,0,0);
+      const end = new Date(p.validityEnd+'T00:00:00');
       return end > decisionCutoff && end < today;
     });
     if (hasRecent) pendingDecision++;
@@ -897,99 +856,17 @@ function resetDashboardMonth() {
   renderDashboard();
 }
 
-// Compatibilidade com populateDashboardMonthSelect (não faz mais nada)
 function getDashboardYearRange() {
   const years=[new Date().getFullYear(),...policies.map(p=>Number(p.validityStart?.slice(0,4))),...expenses.map(e=>Number(e.date?.slice(0,4)))].filter(y=>Number.isInteger(y)&&y>1900&&y<10000);
   return {minY:Math.min(...years),maxY:Math.max(...years)};
 }
-function populateDashboardMonthSelect() { updateFilterLabel(); }
-function onDashboardMonthSelect() {}
-function onDashboardYearSelect() {}
-function changeDashboardMonth(delta) {}
-function populateDashboardMonthSelect() { updateFilterLabel(); }
-function renderDashboard() {
-  populateDashboardMonthSelect();
-  const today = new Date(); today.setHours(0,0,0,0);
-
-  const allMonths = selectedMonths.length === 0;
-  const allYears  = selectedYears.length  === 0;
-
-  // Compatibilidade com código legado
-  const cm = selectedMonths.length === 1 ? selectedMonths[0] : -1;
-  const cy = selectedYears.length  === 1 ? selectedYears[0]  : 0;
-
-  // Controla visibilidade do seletor de anos do gráfico mensal
-  const yearSelEl = document.getElementById('chart-year-selectors');
-  if (yearSelEl) yearSelEl.style.display = allMonths ? 'none' : 'flex';
-
-  // Filtra pelo período selecionado (suporta múltiplos meses e anos)
-  const policiesInSelectedMonth = policies.filter(p=>{
-    const d = parseValidityStart(p);
-    if (!d) return false;
-    const yearMatch  = allYears  || selectedYears.includes(d.getFullYear());
-    const monthMatch = allMonths || selectedMonths.includes(d.getMonth());
-    return yearMatch && monthMatch;
-  });
-  const expensesInSelectedMonth = expenses.filter(e=>{
-    if (!e.date) return false;
-    const [y,m] = e.date.split('-').map(Number);
-    const yearMatch  = allYears  || selectedYears.includes(y);
-    const monthMatch = allMonths || selectedMonths.includes(m-1);
-    return yearMatch && monthMatch;
-  });
-
-  const activePolicies  = policiesInSelectedMonth;
-  const paidEarnings = receiptsInPeriod(policies,date=>{const [y,m]=date.split('-').map(Number);return (allYears||selectedYears.includes(y))&&(allMonths||selectedMonths.includes(m-1));});
-  const pendingEarnings = policiesInSelectedMonth.filter(p=>p.commissionStatus==='Pendente').reduce((a,c)=>a+remainingCommission(c),0);
-  const totalExp        = expensesInSelectedMonth.reduce((a,c)=>a+c.amount,0);
-  const netProfit       = paidEarnings - totalExp;
-  const renewals        = policies.filter(p=>getStatus(p.validityEnd).label==='A Vencer' && !['Renovado','Recusado'].includes(p.renewal?.stage)).sort((a,b)=>getStatus(a.validityEnd).daysLeft-getStatus(b.validityEnd).daysLeft);
-
-  // Label do período para os cards
-  const periodoLabel = allYears && allMonths ? 'Todo o período'
-    : allYears  ? (selectedMonths.length===1?MESES_PT[selectedMonths[0]]:selectedMonths.map(m=>MESES_PT[m]).join(', ')) + ' (todos os anos)'
-    : allMonths ? selectedYears.join(', ')
-    : selectedMonths.length===1 && selectedYears.length===1 ? `${MESES_PT[selectedMonths[0]]}/${selectedYears[0]}`
-    : document.getElementById('filter-period-label')?.textContent || 'Período selecionado';
-
-  // KPIs
-  document.getElementById('dash-kpis').innerHTML = `
-    <div class="stat-card">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <div class="stat-icon" style="background:rgba(108,99,255,.15);color:var(--accent2)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-        </div>
-        <span style="font-size:11px;color:var(--muted);font-weight:600">${periodoLabel}</span>
-      </div>
-      <div><div class="stat-label">Apólices no período</div><div class="stat-value">${activePolicies.length}</div></div>
-    </div>
-    <div class="stat-card accent">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <div class="stat-icon" style="background:rgba(108,99,255,.2);color:var(--accent2)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
-        </div>
-        <span style="font-size:10px;color:${netProfit>=0?'var(--green)':'var(--red)'};font-weight:700;text-transform:uppercase">${netProfit>=0?'positivo':'negativo'}</span>
-      </div>
-      <div><div class="stat-label" style="color:rgba(167,139,250,.7)">Saldo de caixa</div>
-      <div class="stat-value" style="color:${netProfit>=0?'var(--green)':'var(--red)'};font-size:22px">${fmt(netProfit)}</div></div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-icon" style="background:rgba(249,115,22,.12);color:var(--orange)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      </div>
-      <div><div class="stat-label">A Receber</div><div class="stat-value" style="color:var(--orange);font-size:20px">${fmt(pendingEarnings)}</div></div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-icon" style="background:rgba(244,63,94,.12);color:var(--red)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
-      </div>
-      <div><div class="stat-label">Despesas</div><div class="stat-value" style="color:var(--red);font-size:20px">${fmt(totalExp)}</div></div>
-    </div>
-    <div class="stat-card received-card"><div class="stat-icon" style="background:rgba(34,211,165,.12);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></div><div><div class="stat-label">Comissões recebidas</div><div class="stat-value" style="color:var(--green);font-size:20px">${fmt(paidEarnings)}</div><div class="kpi-note">Pela data do recebimento</div></div></div>
-  `;
-
-  /* ═══ Card de taxa de renovação (últimos 12 meses) ═══ */
+function renderRenewalRate() {
   const renewal = calcRenewalRate();
+  const renewalCardEl = document.getElementById('dash-renewal-card');
+  if (!renewal.totalWithExpired) {
+    renewalCardEl.innerHTML = '<div class="perf-card dash-neutral"><strong>Taxa de renovação</strong> · sem vencimentos no período</div>';
+    return;
+  }
   const rateColor = renewal.rate >= 70 ? 'var(--green)' : renewal.rate >= 40 ? 'var(--orange)' : 'var(--red)';
   const rateHex   = renewal.rate >= 70 ? '#22d3a5' : renewal.rate >= 40 ? '#f97316' : '#f43f5e';
   const rateLabel = renewal.rate >= 70 ? 'Excelente' : renewal.rate >= 40 ? 'Regular' : 'Atenção';
@@ -1000,15 +877,6 @@ function renderDashboard() {
   const R = 42, CIRC = 2 * Math.PI * R;
   const dash = CIRC * Math.min(renewal.rate,100) / 100;
 
-  // Injeta card extra de renovação antes dos kpis-extra (usa um slot separado)
-  let renewalCardEl = document.getElementById('dash-renewal-card');
-  if (!renewalCardEl) {
-    const el = document.createElement('div');
-    el.id = 'dash-renewal-card';
-    el.style.cssText = 'margin-bottom:22px';
-    document.getElementById('dash-kpis-extra').before(el);
-    renewalCardEl = el;
-  }
   renewalCardEl.innerHTML = `
     <div class="perf-card" style="padding:22px 24px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
@@ -1060,205 +928,107 @@ function renderDashboard() {
       </div>
     </div>
   `;
+}
 
-  /* ═══ Cálculos de período ═══ */
-  // Para comparativos, usa o primeiro ano/mês selecionado como referência
-  const refY = selectedYears.length ? Math.max(...selectedYears) : new Date().getFullYear();
-  const refM = selectedMonths.length ? Math.max(...selectedMonths) : new Date().getMonth();
-  const pm = refM===0?11:refM-1, pmYear = refM===0?refY-1:refY;
-  const py = refY-1;
-  const isCurrentMonth = selectedMonths.length===1 && selectedYears.length===1 &&
-    selectedMonths[0]===today.getMonth() && selectedYears[0]===today.getFullYear();
+function renderDashboardCharts(contracts, days, year) {
+  const weekly = weeklySales(contracts, days);
+  const annual = annualSales(policies, year);
+  const ranking = insurerRanking(contracts);
+  const title = 'Fechamentos em '+year+' · '+(annual.hasPrevious ? 'comparação com '+(year-1) : 'sem dados de '+(year-1));
+  document.getElementById('chart-monthly-title').textContent = title;
+  document.getElementById('dash-insurers-empty').hidden = ranking.length > 0;
 
-  const policiesWithDate = policies.map(p=>({...p, _d: parseValidityStart(p)})).filter(p=>p._d);
+  function draw(id, labels, datasets, horizontal = false) {
+    destroyChart(id);
+    const canvas = document.getElementById('chart-'+id);
+    if (!canvas || typeof Chart === 'undefined' || !labels.length) return;
+    const values = {beginAtZero:true, grid:{color:themeColor('grid')}, ticks:{precision:0,color:themeColor('label')}};
+    const categories = {grid:{display:false}, ticks:{color:themeColor('label'),font:{size:11}}};
+    if (horizontal) categories.ticks.callback = function(value) {
+      const name = this.getLabelForValue(value);
+      return name.length > 18 ? name.slice(0,17)+'…' : name;
+    };
+    _charts[id] = new Chart(canvas, {
+      type:'bar', data:{labels,datasets},
+      options:{
+        responsive:true, maintainAspectRatio:false, indexAxis:horizontal ? 'y' : 'x',
+        datasets:{bar:{borderRadius:5,maxBarThickness:34}},
+        plugins:{legend:{display:datasets.length>1,labels:{color:themeColor('label'),boxWidth:12}}},
+        scales:{x:horizontal ? values : categories, y:horizontal ? categories : values}
+      }
+    });
+  }
 
-  const thisMonth = policiesWithDate.filter(p=>{
-    const yearMatch  = allYears  || selectedYears.includes(p._d.getFullYear());
-    const monthMatch = allMonths || selectedMonths.includes(p._d.getMonth());
-    return yearMatch && monthMatch;
+  const series = (data, label='Seguros', color='#796bf6') => ({data,label,backgroundColor:color});
+  draw('weekly',weekly.map((_,i) => (7*i+1)+' a '+Math.min(7*i+7,days)),[series(weekly)]);
+  const years = [series(annual.current,String(year))];
+  if (annual.hasPrevious) years.push(series(annual.previous,String(year-1),themeColor('muted')));
+  draw('monthly',MESES_PT,years);
+  draw('insurers',ranking.map(row=>row[0]),[series(ranking.map(row=>row[1]))],true);
+}
+
+function renderDashboard() {
+  updateFilterLabel();
+  const today = new Date(); today.setHours(0,0,0,0);
+  const singlePeriod = selectedMonths.length === 1 && selectedYears.length === 1;
+  const cm = selectedMonths[0], cy = selectedYears[0];
+  const isCurrentMonth = singlePeriod && cm === today.getMonth() && cy === today.getFullYear();
+  const periodoLabel = escapeHTML(document.getElementById('filter-period-label').textContent);
+  const summary = productionSummary(policies, date => {
+    if (!validDate(date)) return false;
+    const [year,month] = date.split('-').map(Number);
+    return (!selectedYears.length || selectedYears.includes(year)) &&
+      (!selectedMonths.length || selectedMonths.includes(month-1));
   });
-  const prevMonth = (selectedMonths.length===1 && selectedYears.length===1)
-    ? policiesWithDate.filter(p=>p._d.getFullYear()===pmYear && p._d.getMonth()===pm)
-    : [];
-  const sameMonthLastYear = (selectedMonths.length===1 && selectedYears.length===1)
-    ? policiesWithDate.filter(p=>p._d.getFullYear()===py && p._d.getMonth()===refM)
-    : [];
-  const thisYearPolicies = allYears
-    ? policiesWithDate
-    : policiesWithDate.filter(p=>selectedYears.includes(p._d.getFullYear()));
-  const lastYearPolicies = policiesWithDate.filter(p=>p._d.getFullYear()===py);
+  const {contracts:thisMonth, commission:monthEarnings, received, pending} = summary;
+  const period = singlePeriod ? 'mês' : 'período';
+  document.getElementById('dash-kpis').innerHTML = [
+    ['Seguros fechados no '+period, thisMonth.length, 'text', 'Início da vigência'],
+    ['Comissão do '+period, fmt(monthEarnings), 'accent2', 'Comissões contratadas'],
+    ['Já recebido', fmt(received), 'green', 'Data do recebimento'],
+    ['Falta receber', fmt(pending), 'orange', 'Pendente dos seguros do '+period]
+  ].map(([label,value,color,note]) => `
+    <div class="stat-card">
+      <div class="stat-label">${label}</div>
+      <div class="stat-value" style="color:var(--${color})">${value}</div>
+      <div class="kpi-note">${note}</div>
+    </div>`).join('');
 
-  const monthEnd = isCurrentMonth ? today : (allMonths||allYears) ? today : new Date(refY, refM+1, 0);
-  const singlePeriod = !(allMonths||allYears||selectedMonths.length>1||selectedYears.length>1);
-  const wd = singlePeriod ? countWorkdays(new Date(refY,refM,1), monthEnd) : null;
-  const wdFullMonth = singlePeriod ? countWorkdays(new Date(refY,refM,1), new Date(refY,refM+1,0)) : null;
-  const avgNum = wd ? thisMonth.length/wd : null;
-  const avg = avgNum!==null ? avgNum.toFixed(1).replace('.',',') : '—';
-
-  // Média por dia útil do mês anterior (mês completo) para comparativo
-  const wdPrevMonth = singlePeriod ? countWorkdays(new Date(pmYear,pm,1), new Date(pmYear,pm+1,0)) : null;
-  const avgPrevNum = (wdPrevMonth && wdPrevMonth>0) ? prevMonth.length/wdPrevMonth : 0;
-  const avgPrev = avgPrevNum ? avgPrevNum.toFixed(1).replace('.',',') : '0';
-  const monthEarnings = thisMonth.filter(p=>isPaid(p.commissionStatus)).reduce((a,c)=>a+(c.brokerEarning||0),0);
-  const monthEarningsPending = thisMonth.filter(p=>p.commissionStatus==='Pendente').reduce((a,c)=>a+(c.brokerEarning||0),0);
-
-  renderGoals(thisMonth.length, monthEarningsPending);
+  const actions = urgentActions(policies);
+  renderToday(actions);
+  const renewals = actions.filter(a=>a.type==='renewal').map(a=>a.policy);
+  renderGoals(thisMonth.length, monthEarnings);
+  renderRenewalRate();
+  const lastDay = singlePeriod ? new Date(cy,cm+1,0) : null;
+  const wd = singlePeriod ? countWorkdays(new Date(cy,cm,1), isCurrentMonth ? today : lastDay) : 0;
+  const wdFullMonth = singlePeriod ? countWorkdays(new Date(cy,cm,1), lastDay) : 0;
+  const avg = wd ? (thisMonth.length/wd).toFixed(1).replace('.',',') : '—';
+  renderDashboardCharts(thisMonth, lastDay?.getDate() || 31, today.getFullYear());
 
   /* ═══ Projeção de vendas até o fim do mês (base: média por dia útil) ═══ */
   const projBlock = document.getElementById('dash-projection-block');
   if (projBlock) {
-    if (isCurrentMonth && singlePeriod && wd && wdFullMonth) {
+    if (isCurrentMonth && wd && wdFullMonth) {
       const remainingWd = Math.max(wdFullMonth - wd, 0);
-      const totalEarningsMonth = thisMonth.reduce((a,c)=>a+(c.brokerEarning||0),0);
-      const avgEarningPerSale = thisMonth.length>0 ? totalEarningsMonth/thisMonth.length : 0;
-      const projectedExtra  = avgNum * remainingWd;
-      const projectedQty    = Math.round(thisMonth.length + projectedExtra);
-      const projectedEarnings = totalEarningsMonth + (projectedExtra * avgEarningPerSale);
+      const {quantity:projectedQty, earnings:projectedEarnings} =
+        projectMonth(thisMonth.length, monthEarnings, wd, wdFullMonth);
 
       projBlock.style.display = '';
       document.getElementById('dash-projection-body').innerHTML = `
         <div class="perf-metric">
           <div class="perf-label">Seguros Projetados</div>
           <div class="perf-val">${projectedQty}</div>
-          <div style="font-size:11px;color:rgba(167,139,250,.4);margin-top:4px">base: ${avg} seg/dia útil</div>
+          <div style="font-size:11px;color:var(--muted2);margin-top:4px">${avg} por dia útil · ${fmtWd(remainingWd)} dias úteis restantes</div>
         </div>
         <div class="perf-metric">
           <div class="perf-label">Comissão Projetada</div>
           <div class="syne" style="font-size:22px;font-weight:800;color:var(--green)">${fmt(projectedEarnings)}</div>
-          <div style="font-size:11px;color:rgba(167,139,250,.4);margin-top:4px">${fmtWd(remainingWd)} dias úteis restantes</div>
+          <div style="font-size:11px;color:var(--muted2);margin-top:4px">${fmt(thisMonth.length ? monthEarnings/thisMonth.length : 0)} por seguro</div>
         </div>
       `;
     } else {
       projBlock.style.display = 'none';
     }
-  }
-
-  const pctChange = (curr, prev) => prev===0 ? (curr>0?100:0) : Math.round(((curr-prev)/prev)*100);
-  const momChange = pctChange(thisMonth.length, prevMonth.length);
-  const yoyChange = pctChange(thisMonth.length, sameMonthLastYear.length);
-  const earningsPrevMonth = prevMonth.reduce((a,c)=>a+(c.brokerEarning||0),0);
-  const momEarningsChange = pctChange(monthEarnings, earningsPrevMonth);
-
-  /* ═══ KPIs extras ═══ */
-  const arrowIcon = up => `<svg style="width:13px;height:13px;display:inline;vertical-align:-2px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="${up?'18 15 12 9 6 15':'6 9 12 15 18 9'}"/></svg>`;
-  const showComparativo = selectedMonths.length===1 && selectedYears.length===1;
-  const changeBadge = (pct) => showComparativo
-    ? `<span style="font-size:12px;color:${pct>=0?'var(--green)':'var(--red)'};font-weight:600">${arrowIcon(pct>=0)} ${Math.abs(pct)}% vs ${MESES_PT[pm]}</span>`
-    : `<span style="font-size:11px;color:var(--muted)">período completo</span>`;
-
-  // Comparativo da média por dia útil (mês atual vs mês anterior)
-  const avgChange = pctChange(avgNum||0, avgPrevNum);
-  const wdElapsedPct = (wd && wdFullMonth) ? Math.min(Math.round(wd/wdFullMonth*100), 100) : 0;
-
-  const kpiIcon = (svg, color) => `
-    <div class="stat-icon" style="width:30px;height:30px;background:${color}18;color:${color};margin-bottom:2px">
-      <svg style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${svg}</svg>
-    </div>`;
-
-  const yoyLine = showComparativo || lastYearPolicies.length
-    ? `<span style="font-size:11px;color:${yoyChange>=0?'var(--green)':'var(--red)'};font-weight:600">${arrowIcon(yoyChange>=0)} ${Math.abs(yoyChange)}% vs ${showComparativo?`${MESES_PT[refM]}/${py}`:py}</span>`
-    : '';
-
-  document.getElementById('dash-kpis-extra').innerHTML = `
-    <div class="stat-card">
-      ${kpiIcon('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>', 'var(--accent2)')}
-      <div>
-        <div class="stat-label">Fechados ${periodoLabel}</div>
-        <div class="stat-value" style="font-size:22px">${thisMonth.length}</div>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:3px">
-        <div>${changeBadge(momChange)}</div>
-        ${yoyLine ? `<div>${yoyLine}</div>` : ''}
-      </div>
-    </div>
-
-    <div class="stat-card">
-      ${kpiIcon('<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>', 'var(--green)')}
-      <div>
-        <div class="stat-label">Média por dia útil</div>
-        <div class="stat-value" style="font-size:22px">${avg}<span style="font-size:12px;color:var(--muted);font-weight:600"> seg/dia</span></div>
-      </div>
-      ${showComparativo
-        ? `<div><span style="font-size:12px;color:${avgChange>=0?'var(--green)':'var(--red)'};font-weight:600">${arrowIcon(avgChange>=0)} ${Math.abs(avgChange)}% vs ${MESES_PT[pm]} (${avgPrev}/dia)</span></div>`
-        : `<div style="font-size:11px;color:var(--muted)">período selecionado</div>`}
-    </div>
-
-    <div class="stat-card">
-      ${kpiIcon('<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>', 'var(--orange)')}
-      <div>
-        <div class="stat-label">Dias Úteis ${isCurrentMonth?'· decorridos':'no mês'}</div>
-        <div class="stat-value" style="font-size:22px">${wd!==null?fmtWd(wd):'—'}${wd!==null&&isCurrentMonth?`<span style="font-size:13px;color:var(--muted);font-weight:600"> / ${fmtWd(wdFullMonth)}</span>`:''}</div>
-      </div>
-      ${wd!==null ? `
-        <div>
-          <div class="progress-bar" style="margin-top:0"><div class="progress-fill" style="width:${isCurrentMonth?wdElapsedPct:100}%"></div></div>
-          <div style="font-size:10.5px;color:var(--muted);margin-top:5px">sáb = ½ · dom/feriados = 0${isCurrentMonth?` · ${wdElapsedPct}% do mês`:''}</div>
-        </div>`
-        : `<div style="font-size:11px;color:var(--muted)">selecione um único mês</div>`}
-    </div>
-
-    <div class="stat-card">
-      ${kpiIcon('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>', 'var(--green)')}
-      <div>
-        <div class="stat-label">Comissão ${periodoLabel}</div>
-        <div class="stat-value" style="font-size:20px;color:var(--green)">${fmt(monthEarnings)}</div>
-      </div>
-      <div>${changeBadge(momEarningsChange)}</div>
-    </div>
-  `;
-
-  /* ═══ Gráfico: fechamentos por dia do mês ═══ */
-  // Monta mapa de dia -> contagem
-  const byDay = Object.create(null);
-  thisMonth.forEach(p=>{
-    const day = p._d.getDate();
-    byDay[day] = (byDay[day]||0) + 1;
-  });
-
-  // Gera todos os dias do mês selecionado
-  const daysInMonth = new Date(cy, cm+1, 0).getDate();
-  const dayLabels = [], dayData = [];
-  for (let d=1; d<=daysInMonth; d++) {
-    const date = new Date(cy, cm, d);
-    const weekName = DIAS_SEMANA_PT[date.getDay()];
-    dayLabels.push(`${weekName} ${String(d).padStart(2,'0')}`);
-    dayData.push(byDay[d]||0);
-  }
-
-  // Encontra o máximo para destacar
-  const maxVal = Math.max(...dayData, 0);
-  const barColors = dayData.map(v => v === maxVal && v > 0 ? '#f97316' : '#22d3a5');
-
-  // Atualiza título com o melhor dia
-  const titleEl = document.getElementById('chart-weekday-title');
-  if (titleEl && maxVal > 0) {
-    const bestDayIdx = dayData.indexOf(maxVal);
-    titleEl.textContent = `Fechamentos por Dia · Melhor: ${dayLabels[bestDayIdx]} (${maxVal} seguros)`;
-  } else if (titleEl) {
-    titleEl.textContent = `Fechamentos por Dia do Mês`;
-  }
-
-  destroyChart('weekday');
-  const ctxW = document.getElementById('chart-weekday');
-  if (ctxW) {
-    _charts.weekday = new Chart(ctxW, {
-      type:'bar',
-      plugins: [datalabelsPlugin],
-      data:{
-        labels: dayLabels,
-        datasets:[{ data: dayData, backgroundColor: barColors, borderRadius:4 }]
-      },
-      options:{
-        responsive:true, maintainAspectRatio:false,
-        plugins:{ legend:{display:false},
-          tooltip:{ callbacks:{ title: items => items[0].label, label: items => `${items[0].raw} seguro${items[0].raw!==1?'s':''}` } }
-        },
-        scales:{
-          y:{ beginAtZero:true, ticks:{ precision:0, color:themeColor('text') }, grid:{color:themeColor('grid')} },
-          x:{ ticks:{ color:themeColor('text'), font:{size:9.5}, maxRotation:45, minRotation:45 }, grid:{display:false} }
-        }
-      }
-    });
   }
 
   /* ═══ Top indicadores do mês ═══ */
@@ -1294,7 +1064,7 @@ function renderDashboard() {
 
   /* ═══ Ranking completo de indicadores ═══ */
   const fullTitle = document.getElementById('dash-referrers-full-title');
-  if (fullTitle) fullTitle.textContent = `Ranking de Indicadores — ${MESES_PT[cm]}/${cy}`;
+  if (fullTitle) fullTitle.textContent = `Ranking de Indicadores · ${document.getElementById("filter-period-label").textContent}`;
 
   const refFullEl = document.getElementById('dash-referrers-full');
   if (refFullEl) {
@@ -1323,94 +1093,6 @@ function renderDashboard() {
       }).join('');
     }
   }
-  /* ═══ Gráfico: comparativo mensal / anual ═══ */
-  const monthlyTitleEl = document.getElementById('chart-monthly-title');
-
-  // Popular seletores de ano
-  const {minY: minYearChart, maxY: maxYearChart} = getDashboardYearRange();
-  const yearSelA = document.getElementById('chart-year-a');
-  const yearSelB = document.getElementById('chart-year-b');
-
-  if (yearSelA && yearSelB) {
-    const yearsKey = `${minYearChart}-${maxYearChart}`;
-    if (yearSelA.dataset.range !== yearsKey) {
-      const opts = [];
-      for (let y=maxYearChart; y>=minYearChart; y--) opts.push(`<option value="${y}">${y}</option>`);
-      yearSelA.innerHTML = opts.join('');
-      yearSelB.innerHTML = opts.join('');
-      yearSelA.value = String(maxYearChart - 1);
-      yearSelB.value = String(maxYearChart);
-      yearSelA.dataset.range = yearsKey;
-    }
-  }
-
-  const selectedYearA = yearSelA ? parseInt(yearSelA.value) : py;
-  const selectedYearB = yearSelB ? parseInt(yearSelB.value) : cy;
-
-  destroyChart('monthly');
-  const ctxM = document.getElementById('chart-monthly');
-  if (ctxM) {
-    if (allMonths) {
-      // Modo "Todos os meses": compara totais por ano (todos os anos disponíveis)
-      const policiesAll = policies.map(p=>({...p, _d: parseValidityStart(p)})).filter(p=>p._d);
-      const years = [];
-      for (let y=minYearChart; y<=maxYearChart; y++) years.push(y);
-      const colors = ['rgba(167,139,250,.5)','#6c63ff','#22d3a5','#f97316','#f43f5e'];
-      const datasets = years.map((y,i)=>({
-        label: String(y),
-        data: MESES_PT.map((_,m)=> policiesAll.filter(p=>p._d.getFullYear()===y && p._d.getMonth()===m).length),
-        backgroundColor: colors[i%colors.length],
-        borderRadius: 5
-      }));
-      if (monthlyTitleEl) monthlyTitleEl.textContent = 'Seguros Fechados por Mês — Comparativo Anual';
-      _charts.monthly = new Chart(ctxM, {
-        type:'bar',
-        plugins: [datalabelsPlugin],
-        data:{ labels: MESES_PT, datasets },
-        options:{ responsive:true, maintainAspectRatio:false,
-          plugins:{ legend:{ display:true, position:'top', labels:{ color:themeColor('text'), boxWidth:11, font:{size:11} } },
-            tooltip:{ callbacks:{ label: ctx=>` ${ctx.dataset.label}: ${ctx.raw} seguros` } }
-          },
-          scales:{ y:{ beginAtZero:true, ticks:{precision:0, color:themeColor('text')}, grid:{color:themeColor('grid')} },
-                   x:{ ticks:{color:themeColor('text')}, grid:{display:false} } } }
-      });
-    } else {
-      // Modo normal: compara os dois anos selecionados
-      const policiesAll = policies.map(p=>({...p, _d: parseValidityStart(p)})).filter(p=>p._d);
-      const dataA = MESES_PT.map((_,m)=> policiesAll.filter(p=>p._d.getFullYear()===selectedYearA && p._d.getMonth()===m).length);
-      const dataB = MESES_PT.map((_,m)=> policiesAll.filter(p=>p._d.getFullYear()===selectedYearB && p._d.getMonth()===m).length);
-      if (monthlyTitleEl) monthlyTitleEl.textContent = `Seguros Fechados por Mês — ${selectedYearA} vs ${selectedYearB}`;
-      _charts.monthly = new Chart(ctxM, {
-        type:'bar',
-        plugins: [datalabelsPlugin],
-        data:{ labels: MESES_PT,
-          datasets:[
-            { label:String(selectedYearA), data: dataA, backgroundColor:'rgba(167,139,250,.45)', borderRadius:5 },
-            { label:String(selectedYearB), data: dataB, backgroundColor:'#6c63ff', borderRadius:5 }
-          ]},
-        options:{ responsive:true, maintainAspectRatio:false,
-          plugins:{ legend:{ display:true, position:'top', labels:{ color:themeColor('text'), boxWidth:11, font:{size:11} } },
-            tooltip:{ callbacks:{ label: ctx=>` ${ctx.dataset.label}: ${ctx.raw} seguros` } }
-          },
-          scales:{ y:{ beginAtZero:true, ticks:{precision:0, color:themeColor('text')}, grid:{color:themeColor('grid')} },
-                   x:{ ticks:{color:themeColor('text')}, grid:{display:false} } } }
-      });
-    }
-  }
-
-  /* ═══ Gráficos: seguradoras mês x mês e ano x ano ═══ */
-  function insurerCounts(list) {
-    const o={}; list.forEach(p=>{ const i=(p.insurer||'Não informado').trim(); o[i]=(o[i]||0)+1; }); return o;
-  }
-  const insThisMonth = insurerCounts(thisMonth);
-  const insPrevMonth = insurerCounts(prevMonth);
-  const insThisYear  = insurerCounts(thisYearPolicies);
-  const insLastYear  = insurerCounts(lastYearPolicies);
-  const allInsurersMonth = [...new Set([...Object.keys(insThisMonth), ...Object.keys(insPrevMonth)])]
-    .sort((a,b)=>(insThisMonth[b]||0)-(insThisMonth[a]||0)).slice(0,8);
-  const allInsurersYear = [...new Set([...Object.keys(insThisYear), ...Object.keys(insLastYear)])]
-    .sort((a,b)=>(insThisYear[b]||0)-(insThisYear[a]||0)).slice(0,8);
-
   // Gráfico seguradoras mês a mês — com filtros de mês
   const insurerMonthTitle = document.getElementById('dash-insurer-month-title');
   if (insurerMonthTitle) insurerMonthTitle.textContent = 'Seguradoras — Comparativo Mensal';
@@ -1462,27 +1144,16 @@ function renderDashboard() {
   const titleEl2 = document.getElementById('insurer-year-title');
   if (titleEl2) titleEl2.textContent = 'Seguradoras — Comparativo Anual';
 
-  const insurerRows = Object.entries(insThisMonth).sort((a,b)=>b[1]-a[1]).map(([ins,cnt])=>{
-    const pct=(cnt/(thisMonth.length||1)*100).toFixed(0);
-    return `<div class="insurer-row">
-      <div class="insurer-row-header">
-        <span class="insurer-name" title="${escapeHTML(ins)}">${escapeHTML(ins)}</span>
-        <span class="insurer-count">${cnt} seguros (${pct}%)</span>
-      </div>
-      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-    </div>`;
-  }).join('');
-
   document.getElementById('dash-perf').innerHTML = `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:20px">
       <svg style="width:17px;height:17px;color:var(--accent2)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-      <span class="syne" style="font-size:12px;font-weight:700;color:var(--accent2);text-transform:uppercase;letter-spacing:.07em">Desempenho · ${MESES_PT[cm]} de ${cy}</span>
+      <span class="syne" style="font-size:12px;font-weight:700;color:var(--accent2);text-transform:uppercase;letter-spacing:.07em">Desempenho · ${periodoLabel}</span>
     </div>
     <div class="grid-3">
       <div class="perf-metric">
         <div class="perf-label">Fechados</div>
         <div class="perf-val">${thisMonth.length}</div>
-        <div style="font-size:11px;color:rgba(167,139,250,.4);margin-top:4px">apólices</div>
+        <div style="font-size:11px;color:var(--muted2);margin-top:4px">apólices</div>
       </div>
       <div class="perf-metric">
         <div class="perf-label">Média/Dia</div>
@@ -1494,14 +1165,9 @@ function renderDashboard() {
       <div class="perf-metric">
         <div class="perf-label">Ganhos</div>
         <div class="syne" style="font-size:16px;font-weight:800;color:var(--green)">${fmt(monthEarnings)}</div>
-        <div style="font-size:11px;color:rgba(167,139,250,.4);margin-top:4px">este mês</div>
+        <div style="font-size:11px;color:var(--muted2);margin-top:4px">este mês</div>
       </div>
     </div>
-    ${insurerRows.length ? `
-    <div style="margin-top:16px;padding:14px 16px;background:rgba(255,255,255,.025);border-radius:10px;border:1px solid rgba(255,255,255,.05)">
-      <div style="font-size:10px;color:rgba(167,139,250,.5);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px">Por Seguradora</div>
-      <div style="display:flex;flex-direction:column;gap:7px">${insurerRows}</div>
-    </div>` : ''}
   `;
 
   // Renewals
@@ -1526,7 +1192,7 @@ function renderDashboard() {
       <span style="font-size:12px;font-weight:700;color:var(--orange)">${cnt}</span>
     </div>`).join('');
 
-  const whatsBtn = (p) => p.clientContact ? `<button onclick="sendRenewalReminder(${jsArgument(p.id)})" title="Enviar lembrete por WhatsApp"
+  const whatsBtn = (p) => actionWhatsApp(p,'renewal') ? `<button onclick="sendRenewalReminder(${jsArgument(p.id)})" title="Enviar lembrete por WhatsApp"
     style="background:rgba(34,211,165,.12);border:none;color:var(--green);cursor:pointer;width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0"
     onmouseenter="this.style.background='rgba(34,211,165,.22)'" onmouseleave="this.style.background='rgba(34,211,165,.12)'">
     <svg style="width:14px;height:14px" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.44.79 3.07 1.2 4.74 1.2 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.8 14.07c-.24.68-1.42 1.3-1.96 1.38-.5.08-1.13.11-1.83-.12-.42-.13-.96-.31-1.65-.6-2.9-1.25-4.79-4.17-4.94-4.36-.14-.2-1.18-1.57-1.18-3 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.65.5.24.58.82 2 .89 2.15.07.15.12.32.02.52-.1.2-.15.32-.3.49-.15.17-.31.39-.45.52-.15.15-.3.31-.13.6.17.3.77 1.27 1.65 2.06 1.13 1.01 2.09 1.32 2.38 1.47.29.15.46.13.63-.08.17-.2.71-.83.9-1.12.19-.29.38-.24.64-.14.26.1 1.65.78 1.94.92.28.14.47.21.54.32.07.12.07.68-.17 1.36z"/></svg>
@@ -1638,10 +1304,8 @@ async function refuseRenewal(action) {
 
 function sendRenewalReminder(policyId) {
   const p=policies.find(p=>p.id===policyId);if(!p?.clientContact)return;
-  const phone=p.clientContact.replace(/\D/g,'');
-  const ddi=phone.length>11 && phone.startsWith('55')?phone:'55'+phone;
-  const msg='Olá, '+p.clientName.trim().split(' ')[0]+'. Aqui é '+(preferences.brokerName||'seu corretor')+'. Sua apólice do veículo '+p.vehicleModel+' vence em '+fmtDate(p.validityEnd)+'. Deseja renovar?';
-  window.open('https://wa.me/'+ddi+'?text='+encodeURIComponent(msg),'_blank','noopener,noreferrer');
+  const url = actionWhatsApp(p,'renewal');
+  if (url) window.open(url,'_blank','noopener,noreferrer');
 }
 
 /* ── LIST ── */
@@ -1721,7 +1385,7 @@ function renderList() {
 
 function renderInsurerMonthChart() {
   const ctxIM = document.getElementById('chart-insurer-month');
-  if (!ctxIM) return;
+  if (!ctxIM || typeof Chart === 'undefined') return;
 
   const checkedMonths = [...document.querySelectorAll('.im-month-cb:checked')].map(cb=>cb.value);
   if (!checkedMonths.length) return;
@@ -1777,7 +1441,7 @@ function renderInsurerMonthChart() {
 
 function renderInsurerYearChart() {
   const ctxIY = document.getElementById('chart-insurer-year');
-  if (!ctxIY) return;
+  if (!ctxIY || typeof Chart === 'undefined') return;
 
   const checkedYears = [...document.querySelectorAll('.iy-year-cb:checked')].map(cb=>parseInt(cb.value));
   if (!checkedYears.length) return;
@@ -2162,7 +1826,7 @@ function resetCashflowMonth() {
 }
 
 function isInCashflowMonth(dateStr) {
-  if (!dateStr) return false;
+  if (!validDate(dateStr)) return false;
   const [y,m] = dateStr.split('-').map(Number);
   return y===cashflowYear && (m-1)===cashflowMonth;
 }
@@ -2170,11 +1834,8 @@ function isInCashflowMonth(dateStr) {
 function renderCashflow() {
   populateCashflowMonthSelect();
 
-  const policiesInMonth = policies.filter(p=>isInCashflowMonth(p.validityStart));
   const expensesInMonth = expenses.filter(e=>isInCashflowMonth(e.date));
-
-  const paidEarnings = receiptsInPeriod(policies,isInCashflowMonth);
-  const pendingEarnings= policiesInMonth.filter(p=>p.commissionStatus==='Pendente').reduce((a,c)=>a+remainingCommission(c),0);
+  const {received:paidEarnings, pending:pendingEarnings} = productionSummary(policies,isInCashflowMonth);
   const totalExp       = expensesInMonth.reduce((a,c)=>a+c.amount,0);
   const netProfit      = paidEarnings - totalExp;
 
