@@ -328,7 +328,7 @@ await test('Links de CSS e JS usam a mesma versão nova',async()=>{
   const html=await fs.readFile(new URL('index.html',root),'utf8');
   const versions=[...html.matchAll(/assets\/[\w.]+\?v=([\w]+)/g)].map(m=>m[1]);
   assert.equal(versions.length,6);
-  assert.deepEqual([...new Set(versions)],['20261217b']);
+  assert.deepEqual([...new Set(versions)],['20261217c']);
 });
 
 await test('Login e rodapé exibem a assinatura ARC e trocam o SVG com o tema',async()=>{

@@ -917,7 +917,7 @@ function renderDashboardCharts(contracts, days, year) {
     _charts[id] = new Chart(canvas, {
       type:'bar', data:{labels,datasets}, plugins:labelled ? [datalabelsPlugin] : [],
       options:{
-        responsive:true, maintainAspectRatio:false, indexAxis:horizontal ? 'y' : 'x', labelSize:11.5,
+        responsive:true, maintainAspectRatio:false, indexAxis:horizontal ? 'y' : 'x', labelSize:datasets.length>1 ? 10 : 11.5,
         layout:{padding:labelled ? (horizontal ? {right:28} : {top:20}) : 0},
         datasets:{bar:{borderRadius:5,maxBarThickness:34}},
         plugins:{legend:{display:datasets.length>1,labels:{color:themeColor('label'),boxWidth:12}}},
@@ -930,7 +930,7 @@ function renderDashboardCharts(contracts, days, year) {
   draw('weekly',weekly.map((_,i) => (7*i+1)+' a '+Math.min(7*i+7,days)),[series(weekly)], false, true);
   const years = [series(annual.current,String(year))];
   if (annual.hasPrevious) years.push(series(annual.previous,String(year-1),themeColor('muted')));
-  draw('monthly',MESES_PT,years);
+  draw('monthly',MESES_PT,years, false, true);
   draw('insurers',ranking.map(row=>row[0]),[series(ranking.map(row=>row[1]))], true, true);
 }
 
