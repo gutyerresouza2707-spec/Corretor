@@ -340,7 +340,7 @@ await test('Links de CSS e JS usam a mesma versão nova',async()=>{
   const html=await fs.readFile(new URL('index.html',root),'utf8');
   const versions=[...html.matchAll(/assets\/[\w.]+\?v=([\w]+)/g)].map(m=>m[1]);
   assert.equal(versions.length,6);
-  assert.deepEqual([...new Set(versions)],['20261217e']);
+  assert.deepEqual([...new Set(versions)],['20261218a']);
 });
 
 await test('Comissão anual soma por mês de vigência e ignora canceladas',()=>{
@@ -415,6 +415,90 @@ await test('Login e rodapé exibem a assinatura ARC e trocam o SVG com o tema',a
       assert(logos.every(logo=>logo.src===dark));
     }
   } finally { document.querySelectorAll=originalQuery; }
+});
+
+await test('Agenda da semana vai de segunda a domingo e destaca hoje',()=>{
+  assert.deepEqual(json("weekDates('2026-12-17')"),['2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19','2026-12-20']);
+  // num domingo, a semana mostrada é a que termina nele
+  assert.deepEqual(json("[weekDates('2026-12-20')[0],weekDates('2026-12-20')[6]]"),['2026-12-14','2026-12-20']);
+  run('selectedAgendaDay=null;policies=[];renderDashboard()');
+  const html=htmlOf('dash-days');
+  assert.equal((html.match(/class="dash-day/g)||[]).length,7);
+  assert.match(html,/^\s*<button class="dash-day[^"]*"[\s\S]*?Seg/);
+  assert.match(html,new RegExp('is-today[^>]*>[\\s\\S]*?<strong>'+Number(run('localDate()').slice(-2))+'</strong>'));
+  assert.match(htmlOf('dash-events'),/Nada marcado para este dia/);
+});
+
+await test('Eventos do dia trazem renovação e retorno e ignoram Renovado e Recusado',()=>{
+  run(`policies=[
+    {...sample,id:'r1',clientName:'Ana',validityEnd:'2026-12-16'},
+    {...sample,id:'r2',clientName:'Bia',validityEnd:'2027-05-01',renewal:{nextAction:'2026-12-16'}},
+    {...sample,id:'r3',clientName:'Caio',validityEnd:'2026-12-16',renewal:{stage:'Renovado'}},
+    {...sample,id:'r4',clientName:'Duda',validityEnd:'2026-12-16',renewal:{stage:'Recusado'}}];
+    selectedAgendaDay='2026-12-16';renderAgendaWeek(dashboardEvents(policies))`);
+  assert.deepEqual(json("(dashboardEvents(policies).get('2026-12-16')||[]).map(e=>e.policy.clientName+':'+e.type)"),['Ana:Renovação','Bia:Retorno']);
+  const html=htmlOf('dash-events');
+  assert.match(html,/Renovação[\s\S]*Ana[\s\S]*Retorno[\s\S]*Bia/);
+  assert.match(html,/openRenewalDialog/);
+  assert.doesNotMatch(html,/Caio|Duda/);
+  assert.match(htmlOf('dash-days'),/aria-pressed="true"[^>]*>\s*Qua/);
+  run('selectedAgendaDay=null');
+});
+
+await test('Calendário do mês marca só os vencimentos',()=>{
+  run(`policies=[{...sample,id:'c1',validityEnd:'2026-12-10'},{...sample,id:'c2',validityEnd:'2026-12-10'},{...sample,id:'c3',validityEnd:'2027-05-01',renewal:{nextAction:'2026-12-11'}}];
+    renderExpiryCalendar(dashboardEvents(policies),2026,11)`);
+  const days=json("expiryCalendar(dashboardEvents(policies),2026,11)");
+  assert.equal(days.length,31);
+  assert.equal(days[9].count,2);
+  assert.equal(days[10].count,0);
+  const html=htmlOf('dash-calendar');
+  assert.match(html,/<b>Seg<\/b>/);
+  assert.match(html,/style="grid-column:2"/); // dez/2026 começa na terça
+  assert.match(html,/2 vencimentos[^>]*onclick="selectAgendaDay\('2026-12-10',true\)">10</);
+  assert.doesNotMatch(html,/selectAgendaDay\('2026-12-11'/);
+});
+
+await test('Busca rápida ignora acento, acha placa e limita a 8',()=>{
+  run(`policies=[{...sample,id:'b1',clientName:'João Silva',vehiclePlate:'XYZ9A88'},...Array.from({length:12},(_,i)=>({...sample,id:'m'+i,clientName:'Maria '+i}))]`);
+  assert.deepEqual(json("quickPolicySearch(policies,'joao').map(p=>p.id)"),['b1']);
+  assert.deepEqual(json("quickPolicySearch(policies,'xyz-9a').map(p=>p.id)"),['b1']);
+  assert.equal(run("quickPolicySearch(policies,'maria').length"),8);
+  assert.equal(run("quickPolicySearch(policies,'j').length"),0);
+  document.getElementById('dash-query').value='joao';
+  run('renderQuickSearch()');
+  const html=htmlOf('dash-results');
+  assert.match(html,/João Silva[\s\S]*XYZ9A88 · Teste/);
+  assert.match(html,/editPolicy\(/);
+  assert.match(html,/openClientDetail\(/);
+  assert.doesNotMatch(html,/>b1</);
+  run('closeQuickSearch(true)');
+  assert.equal(document.getElementById('dash-query').value,'');
+});
+
+await test('Tendência mostra 6 meses, seta e caso sem base',()=>{
+  run(`policies=[{...sample,id:'t1',validityStart:'2026-11-05',brokerEarning:200},{...sample,id:'t2',validityStart:'2026-12-05',brokerEarning:300},{...sample,id:'t3',validityStart:'2026-12-06',brokerEarning:50,commissionStatus:'Cancelado'}]`);
+  const s=json('commissionTrend(policies,2026,11)');
+  assert.deepEqual(s.map(x=>x.label),['jul','ago','set','out','nov','dez']);
+  assert.deepEqual(s.map(x=>x.value),[0,0,0,0,200,300]);
+  run('renderCommissionTrend(commissionTrend(policies,2026,11))');
+  assert.match(htmlOf('dash-trend'),/kpi-delta up">▲ 50% vs nov/);
+  assert.match(htmlOf('dash-trend'),/<polyline/);
+  run(`policies=[{...sample,id:'t4',validityStart:'2026-12-05',brokerEarning:300}];renderCommissionTrend(commissionTrend(policies,2026,11))`);
+  assert.match(htmlOf('dash-trend'),/sem base vs nov/);
+  // a série atravessa o ano
+  assert.deepEqual(json('commissionTrend([],2027,1).map(x=>x.label)'),['set','out','nov','dez','jan','fev']);
+});
+
+await test('Perfil do topo usa iniciais sem foto e a foto quando existir',()=>{
+  run("renderDashboardProfile({email:'x@y.com',user_metadata:{name:'Gutierre Souza'}})");
+  assert.match(htmlOf('dash-profile'),/dash-avatar[^>]*>GS<\/span>[\s\S]*Gutierre Souza/);
+  assert.doesNotMatch(htmlOf('dash-profile'),/<img/);
+  run("renderDashboardProfile({email:'corretor@y.com',user_metadata:{avatar_url:'https://a/b.png'}})");
+  assert.match(htmlOf('dash-profile'),/C<img src="https:\/\/a\/b.png"/);
+  assert.match(htmlOf('dash-profile'),/<strong>corretor<\/strong>/);
+  run('renderDashboardProfile(null)');
+  assert.match(htmlOf('dash-profile'),/<strong>Corretor<\/strong>/);
 });
 
 console.log(results.map(name=>'OK: '+name).join('\n'));

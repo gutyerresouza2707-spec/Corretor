@@ -179,6 +179,67 @@ function annualCommission(list, year) {
   return months.map(money);
 }
 
+const MESES_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+
+function commissionTrend(list, endYear, endMonth, n=6) {
+  const years = new Map();
+  return Array.from({length:n}, (_,i) => {
+    const date = new Date(endYear, endMonth - n + 1 + i, 1);
+    const year = date.getFullYear(), month = date.getMonth();
+    if (!years.has(year)) years.set(year, annualCommission(list, year));
+    return {label:MESES_PT[month].toLowerCase(), value:years.get(year)[month]};
+  });
+}
+
+function shiftDay(date, days) {
+  const d = new Date(date+'T12:00:00');
+  d.setDate(d.getDate()+days);
+  return localDate(d);
+}
+
+function weekDates(date) {
+  const weekday = (new Date(date+'T12:00:00').getDay()+6)%7;
+  return Array.from({length:7}, (_,i) => shiftDay(date, i-weekday));
+}
+
+// A agenda inclui retornos. O calendário conta somente vencimentos.
+function dashboardEvents(list) {
+  const events = new Map();
+  function add(date, policy, type) {
+    if (!validDate(date)) return;
+    if (!events.has(date)) events.set(date, []);
+    events.get(date).push({policy,type});
+  }
+  for (const policy of list) {
+    if (['Renovado','Recusado'].includes(policy.renewal?.stage)) continue;
+    add(policy.validityEnd, policy, 'Renovação');
+    add(policy.renewal?.nextAction, policy, 'Retorno');
+  }
+  return events;
+}
+
+function expiryCalendar(events, year, month) {
+  const last = new Date(year,month+1,0).getDate();
+  return Array.from({length:last}, (_,i) => {
+    const date = localDate(new Date(year,month,i+1));
+    const count = (events.get(date)||[]).filter(e => e.type==='Renovação').length;
+    return {date,count};
+  });
+}
+
+function quickPolicySearch(list, query) {
+  const compact = value => normalizeCommissionName(value).replace(/ /g,'');
+  const term = compact(query), matches = [];
+  if (term.length < 2) return matches;
+  for (const p of list) {
+    if ([p.clientName,p.vehiclePlate,p.cpf,p.insurer,p.policyNumber,p.id].some(field => compact(field).includes(term))) {
+      matches.push(p);
+      if (matches.length === 8) break;
+    }
+  }
+  return matches;
+}
+
 function previousMonth(year, month) {
   return month === 0 ? {year:year-1, month:11} : {year, month:month-1};
 }

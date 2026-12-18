@@ -88,16 +88,19 @@ function showApp() {
 function handleAuthState() {
   const id = window._sbUser?.id;
   if (!id) { unsubscribeRealtime(); clearCommissionSelection(); accountId=null; policies=[]; expenses=[]; localNotes=[]; clientRegistry=[]; pendingOps=[]; preferences={commissionRules:[],brokerName:'Gutierre Seguros'}; editingId=null; clearForm(); _clientNotes=[]; closeClientDetail(); document.querySelectorAll('[role="dialog"]').forEach(el=>el.style.display='none'); document.getElementById('action-center').replaceChildren(); document.getElementById('operations-list').replaceChildren(); showAuthScreen(); return; }
-  if (id !== accountId) { unsubscribeRealtime(); hydrateAccount(id); }
+  if (id !== accountId) { unsubscribeRealtime(); hydrateAccount(id); selectedAgendaDay=null; closeQuickSearch(true); }
   showApp(); updateUserCard(); render(); loadFromSupabase();
+}
+
+function userDisplayName(user) {
+  return user?.user_metadata?.name?.trim() || user?.email?.split('@')[0] || 'Corretor';
 }
 
 function updateUserCard() {
   const card = document.getElementById('user-card-name');
   const emailEl = document.getElementById('user-card-email');
   if (!card || !window._sbUser) return;
-  const name = window._sbUser.user_metadata?.name || window._sbUser.email?.split('@')[0] || 'Corretor';
-  card.textContent = name;
+  card.textContent = userDisplayName(window._sbUser);
   if (emailEl) emailEl.textContent = window._sbUser.email || '';
 }
 
@@ -217,6 +220,8 @@ function pillHTML(status) {
    NAVIGATION
 ═══════════════════════════════════════════════════════════════ */
 function navigate(tab) {
+  if (tab==='dashboard') selectedAgendaDay = null;
+  closeQuickSearch(true);
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   const page = document.getElementById('page-'+tab);
@@ -479,7 +484,6 @@ function destroyChart(id) {
   if (_charts[id]) { _charts[id].destroy(); delete _charts[id]; }
 }
 
-const MESES_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
 function parseValidityStart(p) {
   if (!validDate(p.validityStart)) return null;
@@ -876,6 +880,7 @@ function updateFilterLabel() {
 }
 
 function resetDashboardMonth() {
+  selectedAgendaDay = null;
   const today = new Date();
   selectedMonths = [today.getMonth()];
   selectedYears  = [today.getFullYear()];
@@ -965,12 +970,132 @@ function renderDashboardCharts(contracts, year, weekYear, weekMonth) {
     options:{responsive:true, maintainAspectRatio:false, cutout:'68%', plugins:{legend:{display:false}}}});
 }
 
+function renderDashboardProfile(user) {
+  const name = userDisplayName(user);
+  const parts = name.split(/\s+/);
+  const initials = (parts[0][0]+(parts.length>1 ? parts.at(-1)[0] : '')).toUpperCase();
+  const url = user?.user_metadata?.avatar_url;
+  const photo = url ? `<img src="${escapeHTML(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  document.getElementById('dash-profile').innerHTML = `
+    <span class="dash-avatar" aria-hidden="true">${escapeHTML(initials)}${photo}</span>
+    <strong>${escapeHTML(name)}</strong>`;
+}
+
+function closeQuickSearch(clear=false) {
+  const menu = document.getElementById('dash-results');
+  menu.hidden = true;
+  menu.innerHTML = '';
+  if (clear) document.getElementById('dash-query').value = '';
+}
+
+function renderQuickSearch() {
+  const query = document.getElementById('dash-query').value;
+  if (normalizeCommissionName(query).replace(/ /g,'').length < 2) return closeQuickSearch();
+  const menu = document.getElementById('dash-results');
+  menu.innerHTML = quickPolicySearch(policies,query).map(p => `
+    <div class="dash-result">
+      <button onclick="closeQuickSearch(true);editPolicy(${jsArgument(p.id)})">
+        <strong>${escapeHTML(p.clientName)}</strong>
+        <small>${escapeHTML([p.vehiclePlate,p.insurer].filter(Boolean).join(' · '))}</small>
+      </button>
+      <button onclick="closeQuickSearch(true);openClientDetail(${jsArgument(clientKey(p))})">Ver cliente</button>
+    </div>`).join('') || '<p>Nenhum seguro encontrado</p>';
+  menu.hidden = false;
+}
+
+document.addEventListener('click', event => {
+  if (!document.getElementById('dash-results').hidden && !event.target.closest('#dash-search')) closeQuickSearch();
+});
+document.addEventListener('keydown', event => {
+  if (event.key==='Escape' && !document.getElementById('dash-results').hidden) {
+    document.getElementById('dash-query').focus();
+    closeQuickSearch();
+  }
+});
+
+const WEEKDAYS = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+let selectedAgendaDay = null;
+
+function moveWeek(direction) {
+  selectAgendaDay(shiftDay(selectedAgendaDay || localDate(), direction*7));
+}
+
+function selectAgendaDay(date, fromCalendar=false) {
+  selectedAgendaDay = date;
+  renderAgendaWeek(dashboardEvents(policies));
+  if (fromCalendar) document.getElementById('dash-agenda').scrollIntoView({block:'nearest'});
+}
+
+function renderAgendaWeek(events) {
+  const today = localDate(), selected = selectedAgendaDay || today;
+  const dates = weekDates(selected);
+  document.getElementById('dash-range').textContent = fmtDate(dates[0]).slice(0,5)+' a '+fmtDate(dates[6]);
+  document.getElementById('dash-days').innerHTML = dates.map((date,i) => {
+    const count = events.get(date)?.length || 0;
+    return `<button class="dash-day${date===today?' is-today':''}${count?' has-events':''}"
+      aria-label="${WEEKDAYS[i]} ${fmtDate(date)}, ${count} evento${count===1?'':'s'}"
+      aria-pressed="${date===selected}" onclick="selectAgendaDay('${date}')">
+      ${WEEKDAYS[i]}<strong>${Number(date.slice(-2))}</strong></button>`;
+  }).join('');
+  document.getElementById('dash-events').innerHTML = (events.get(selected)||[]).map(({policy,type}) => `
+    <button onclick="openRenewalDialog(${jsArgument(policy.id)})">
+      <span class="event-type${type==='Retorno'?' return':''}">${type}</span>
+      <strong>${escapeHTML(policy.clientName)}</strong>
+      <span>${escapeHTML(policy.insurer)}</span>
+    </button>`).join('') || '<p>Nada marcado para este dia</p>';
+}
+
+function renderExpiryCalendar(events, year, month) {
+  const today = localDate();
+  const offset = (new Date(year,month,1).getDay()+6)%7;
+  document.getElementById('dash-month').textContent = MESES_PT[month]+'/'+year;
+  document.getElementById('dash-calendar').innerHTML = WEEKDAYS.map(d=>`<b>${d}</b>`).join('') +
+    expiryCalendar(events,year,month).map(({date,count},i) => {
+      const attrs = (i===0 ? ` style="grid-column:${offset+1}"` : '') + (date===today ? ' class="is-today" aria-current="date"' : '');
+      if (!count) return `<span${attrs}>${i+1}</span>`;
+      const label = fmtDate(date)+', '+count+' vencimento'+(count===1?'':'s');
+      return `<button${attrs} title="${label}" aria-label="${label}" onclick="selectAgendaDay('${date}',true)">${i+1}</button>`;
+    }).join('');
+}
+
+function renderCommissionTrend(series) {
+  const current = series.at(-1).value, previous = series.at(-2).value;
+  const change = previous ? (current-previous)/previous*100 : null;
+  const direction = change>0 ? 'up' : change<0 ? 'down' : '';
+  const delta = change===null ? 'sem base' : (change>0?'▲ ':change<0?'▼ ':'') +
+    Math.abs(change).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  const max = Math.max(1,...series.map(item=>item.value));
+  const points = series.map(({value},i) => [i*100,110-100*value/max]);
+  const line = points.map(point=>point.join(',')).join(' ');
+  const summary = series.map(item=>item.label+' '+fmt(item.value)).join(', ');
+  document.getElementById('dash-trend').innerHTML = `
+    <div class="trend-summary">
+      <strong class="syne">${fmt(current)}</strong>
+      <span class="kpi-delta ${direction}">${delta} vs ${series.at(-2).label}</span>
+    </div>
+    <svg viewBox="-6 0 512 120" preserveAspectRatio="none" role="img" aria-label="${summary}">
+      <defs><linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="currentColor" stop-opacity=".3"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+      </linearGradient></defs>
+      <polygon points="0,120 ${line} 500,120" fill="url(#trend-fill)"/>
+      <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      ${points.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="4" fill="currentColor"><title>${series[i].label} ${fmt(series[i].value)}</title></circle>`).join('')}
+    </svg>
+    <div class="trend-months">${series.map(item=>`<span>${item.label}</span>`).join('')}</div>`;
+}
+
 function renderDashboard() {
   updateFilterLabel();
   const today = new Date(); today.setHours(0,0,0,0);
   const singlePeriod = selectedMonths.length === 1 && selectedYears.length === 1;
   const cm = selectedMonths[0], cy = selectedYears[0];
   const isCurrentMonth = singlePeriod && cm === today.getMonth() && cy === today.getFullYear();
+  renderDashboardProfile(window._sbUser);
+  if (!document.getElementById('dash-results').hidden) renderQuickSearch();
+  const events = dashboardEvents(policies);
+  renderAgendaWeek(events);
+  renderExpiryCalendar(events, singlePeriod ? cy : today.getFullYear(), singlePeriod ? cm : today.getMonth());
+  renderCommissionTrend(commissionTrend(policies,today.getFullYear(),today.getMonth()));
   const periodoLabel = escapeHTML(document.getElementById('filter-period-label').textContent);
   const summary = productionSummary(policies, date => {
     if (!validDate(date)) return false;

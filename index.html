@@ -46,8 +46,8 @@
   });
 </script>
 
-<script src="assets/theme.js?v=20261217e"></script>
-<link rel="stylesheet" href="assets/styles.css?v=20261217e"/>
+<script src="assets/theme.js?v=20261218a"></script>
+<link rel="stylesheet" href="assets/styles.css?v=20261218a"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 </head>
 <body>
@@ -207,6 +207,13 @@
           <h2 class="page-title syne">Visão Geral</h2>
           <p class="page-sub">Sua produção, comissões e próximos passos</p>
         </div>
+        <div class="dash-search" id="dash-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input type="search" id="dash-query" autocomplete="off" aria-label="Buscar cliente, placa ou CPF"
+            placeholder="Buscar cliente, placa ou CPF" aria-controls="dash-results" oninput="renderQuickSearch()" onfocus="renderQuickSearch()"/>
+          <div id="dash-results" aria-live="polite" hidden></div>
+        </div>
+        <div class="dash-profile" id="dash-profile"></div>
         <div class="page-header-actions">
           <button class="btn-primary" onclick="navigate('new')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
@@ -248,6 +255,30 @@
 
       <!-- Faixa de números -->
       <div class="grid-4 dash-kpi-strip" id="dash-kpis"></div>
+
+      <section class="dash-agenda" id="dash-agenda" aria-label="Agenda da semana">
+        <div class="dash-heading">
+          <h3 class="syne">Agenda da semana</h3>
+          <span id="dash-range"></span>
+        </div>
+        <div class="dash-week">
+          <button aria-label="Semana anterior" onclick="moveWeek(-1)">‹</button>
+          <div id="dash-days"></div>
+          <button aria-label="Próxima semana" onclick="moveWeek(1)">›</button>
+        </div>
+        <div id="dash-events" aria-live="polite"></div>
+      </section>
+
+      <div class="dash-row dash-row-agenda">
+        <section class="perf-card dash-panel">
+          <div class="dash-heading"><h3 class="syne">Vencimentos</h3><span id="dash-month"></span></div>
+          <div id="dash-calendar"></div>
+        </section>
+        <section class="perf-card dash-panel dash-trend-card">
+          <h3 class="syne">Tendência da comissão</h3>
+          <div id="dash-trend"></div>
+        </section>
+      </div>
 
       <!-- Linha principal: comparativo anual e seguradoras -->
       <div class="dash-row dash-row-main">
@@ -749,6 +780,6 @@
 <div id="settings-dialog" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="settings-title"><form class="dialog-card" onsubmit="saveSettings(event)"><h2 id="settings-title">Configurações</h2><p>Salvas neste dispositivo e incluídas no backup.</p><label for="settings-broker">Nome nas mensagens</label><input id="settings-broker" required maxlength="200"/><label for="settings-rules">Comissão fixa por seguradora</label><p>Uma seguradora por linha, no formato Porto;35. O nome deve corresponder ao cadastro.</p><textarea id="settings-rules" rows="6" placeholder="Porto;35&#10;Suhai;10"></textarea><div class="toolbar"><button type="button" class="btn-ghost" onclick="hideDialog('settings-dialog')">Fechar</button><button type="submit" class="btn-primary">Salvar configurações</button></div></form></div>
 <div id="password-dialog" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="password-title"><form class="dialog-card" onsubmit="updatePassword(event)"><h2 id="password-title">Definir nova senha</h2><label for="new-password">Nova senha</label><input id="new-password" type="password" minlength="8" autocomplete="new-password" required/><div class="toolbar"><button type="submit" class="btn-primary">Atualizar senha</button></div></form></div>
 <div id="bulk-receipt-dialog" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="bulk-receipt-title"><form class="dialog-card" onsubmit="saveBulkReceipts(event)"><h2 id="bulk-receipt-title">Receber comissões selecionadas</h2><p id="bulk-receipt-summary"></p><div id="bulk-receipt-list" class="bulk-receipt-list"></div><label for="bulk-receipt-date">Data em que você recebeu</label><input id="bulk-receipt-date" type="date" required/><p class="bulk-receipt-hint">Será registrado o saldo restante de cada comissão. Recebimentos anteriores serão preservados.</p><div class="toolbar"><button type="button" class="btn-ghost" onclick="hideDialog('bulk-receipt-dialog')">Cancelar</button><button type="submit" class="btn-primary">Confirmar recebimentos</button></div></form></div>
-<script src="assets/domain.js?v=20261217e"></script><script src="assets/storage.js?v=20261217e"></script><script src="assets/app.js?v=20261217e"></script><script src="assets/improvements.js?v=20261217e"></script>
+<script src="assets/domain.js?v=20261218a"></script><script src="assets/storage.js?v=20261218a"></script><script src="assets/app.js?v=20261218a"></script><script src="assets/improvements.js?v=20261218a"></script>
 </body>
 </html>

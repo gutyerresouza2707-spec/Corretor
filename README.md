@@ -89,3 +89,10 @@ A lista de comissões, o indicador Falta receber e a leitura dos nomes usam vali
 - Seguros por seguradora em rosca, com o total no centro e a legenda com as quantidades.
 - Medidores de meta (percentual da meta de seguros, ou de comissão quando só ela existir) e de taxa de renovação, ao lado da projeção do mês.
 - Linha de produção: fechamentos por semana, top 5 seguradoras e top indicadores.
+
+## Dashboard: agenda, busca e tendência
+
+- Topo: busca rápida por cliente, placa, CPF, seguradora ou número da apólice (sem acento, a partir de 2 letras, até 8 resultados). Cada resultado abre o seguro ou a ficha do cliente. Ao lado, o perfil com o nome do usuário e a foto da conta, ou as iniciais.
+- Agenda da semana: segunda a domingo, hoje destacado, setas para trocar de semana. Tocar num dia lista as renovações (fim de vigência) e os retornos (próxima ação) daquele dia, sem os já renovados ou recusados.
+- Vencimentos: mini calendário do mês do filtro (ou do mês atual com vários meses) com os dias de vencimento marcados. Tocar num dia leva à agenda daquele dia.
+- Tendência da comissão: linha da comissão contratada dos últimos 6 meses, com o valor do mês e a variação contra o mês anterior ("sem base" quando o anterior é zero).
