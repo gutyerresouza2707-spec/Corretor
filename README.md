@@ -70,7 +70,7 @@ Em **definir meta** ou **Editar metas**, configure quantidade de seguros e comis
 
 A projeção do mês atual estima o número de seguros pelo ritmo dos dias úteis decorridos e arredonda para o inteiro mais próximo. A comissão projetada é a comissão contratada média por seguro multiplicada por essa quantidade. Na prévia, R$ 1.100,00 em quatro seguros dão R$ 275,00 por seguro. Para sete seguros, a projeção seria R$ 1.925,00.
 
-O gráfico semanal agrupa os dias de cada mês em 1 a 7, 8 a 14, 15 a 21, 22 a 28 e, quando houver, 29 até o fim. O comparativo mostra o ano atual e o anterior mês a mês. O gráfico horizontal destaca as oito seguradoras com mais seguros no período e reúne as demais em **Outras**. Os gráficos por semana e por seguradora exibem a quantidade sobre cada barra.
+O gráfico semanal usa semanas de calendário, de segunda a domingo, e cada rótulo mostra o intervalo real do mês (em dez/2026: 1 a 6, 7 a 13, 14 a 20, 21 a 27, 28 a 31). As semanas parciais no começo e no fim ficam só com os dias do mês. Com vários meses selecionados, cada seguro conta na semana de calendário do próprio mês (1ª semana, 2ª semana...). O comparativo mostra o ano atual e o anterior mês a mês. O gráfico horizontal destaca as oito seguradoras com mais seguros no período e reúne as demais em **Outras**. Os gráficos por semana e por seguradora exibem a quantidade sobre cada barra.
 
 ## Próximas ações
 

@@ -253,11 +253,18 @@ await test('Taxa de renovação sem base elegível não gera alerta',()=>{
   assert.doesNotMatch(htmlOf('dash-renewal-card'),/0%|Atenção|red/);
 });
 
-await test('Semanas agrupam dias 1 a 7 até a última semana parcial',()=>{
-  run(`policies=[1,7,8,14,15,21,22,28,29,31].map(d=>({...sample,validityStart:localDate(new Date(2026,0,d))}));renderDashboard()`);
+await test('Semanas de calendário: segunda a domingo, parciais no começo e no fim do mês',()=>{
+  assert.deepEqual(json('monthWeeks(2026,11).map(w=>w.start+"-"+w.end)'),['1-6','7-13','14-20','21-27','28-31']);
+  assert.deepEqual(json('weeklySales([],2026,11).labels'),['1 a 6','7 a 13','14 a 20','21 a 27','28 a 31']);
+  // fev/2026 começa num domingo: primeira semana é só o dia 1
+  assert.deepEqual(json('weeklySales([],2026,1).labels'),['1','2 a 8','9 a 15','16 a 22','23 a 28']);
+  const before=json('[selectedMonths,selectedYears]');
+  run(`selectedMonths=[11];selectedYears=[2026];policies=[1,6,7,13,14,20,21,27,28,31].map(d=>({...sample,validityStart:localDate(new Date(2026,11,d))}));renderDashboard()`);
   assert.deepEqual(json('_charts.weekly.data.datasets[0].data'),[2,2,2,2,2]);
-  assert.equal(run('_charts.weekly.data.labels[4]'),'29 a 31');
-  assert.deepEqual(json('weeklySales([],28)'),[0,0,0,0]);
+  assert.deepEqual(json('_charts.weekly.data.labels'),['1 a 6','7 a 13','14 a 20','21 a 27','28 a 31']);
+  // vários meses: cada seguro conta na semana de calendário do próprio mês
+  assert.deepEqual(json(`weeklySales([{validityStart:'2026-12-07'},{validityStart:'2026-02-01'},{validityStart:'inválida'}])`),{labels:['1ª semana','2ª semana'],counts:[1,1]});
+  run(`selectedMonths=${JSON.stringify(before[0])};selectedYears=${JSON.stringify(before[1])}`);
 });
 
 await test('Comparativo anual sem dados anteriores ou com data inválida não gera NaN',()=>{
@@ -333,7 +340,7 @@ await test('Links de CSS e JS usam a mesma versão nova',async()=>{
   const html=await fs.readFile(new URL('index.html',root),'utf8');
   const versions=[...html.matchAll(/assets\/[\w.]+\?v=([\w]+)/g)].map(m=>m[1]);
   assert.equal(versions.length,6);
-  assert.deepEqual([...new Set(versions)],['20261217d']);
+  assert.deepEqual([...new Set(versions)],['20261217e']);
 });
 
 await test('Comissão anual soma por mês de vigência e ignora canceladas',()=>{

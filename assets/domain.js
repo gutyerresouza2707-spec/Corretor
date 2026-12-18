@@ -127,13 +127,35 @@ function urgentActions(list, today = localDate()) {
   return actions.sort((a,b) => a.date.localeCompare(b.date));
 }
 
-function weeklySales(contracts, daysInMonth) {
-  const counts = Array(Math.ceil(daysInMonth / 7)).fill(0);
-  for (const p of contracts) {
-    const day = Number(p.validityStart.slice(8));
-    if (day >= 1 && day <= daysInMonth) counts[Math.floor((day-1)/7)]++;
+// Semanas de calendário (segunda a domingo) recortadas aos dias do mês.
+function monthWeeks(year, month) {
+  const last = new Date(year, month+1, 0).getDate(), weeks = [];
+  let start = 1;
+  for (let d = 1; d <= last; d++) {
+    if (new Date(year, month, d).getDay() === 0 || d === last) { weeks.push({start, end:d}); start = d+1; }
   }
-  return counts;
+  return weeks;
+}
+
+// Com ano e mês: rótulos com o intervalo real (ex.: "7 a 13").
+// Sem mês único (vários meses): cada seguro cai na semana de calendário do próprio mês.
+function weeklySales(contracts, year, month) {
+  const single = Number.isInteger(year) && Number.isInteger(month);
+  const fixed = single ? monthWeeks(year, month) : null;
+  const counts = Array(single ? fixed.length : 0).fill(0);
+  for (const p of contracts) {
+    if (!validDate(p.validityStart)) continue;
+    const [y,m,d] = p.validityStart.split('-').map(Number);
+    if (single && (y !== year || m-1 !== month)) continue;
+    const i = (fixed || monthWeeks(y, m-1)).findIndex(w => d >= w.start && d <= w.end);
+    if (i < 0) continue;
+    while (counts.length <= i) counts.push(0);
+    counts[i]++;
+  }
+  const labels = single
+    ? fixed.map(w => w.start === w.end ? String(w.start) : w.start+' a '+w.end)
+    : counts.map((_,i) => (i+1)+'ª semana');
+  return {labels, counts};
 }
 
 function annualSales(list, year) {

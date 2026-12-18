@@ -916,8 +916,8 @@ function renderRenewalRate() {
     </div>`;
 }
 
-function renderDashboardCharts(contracts, days, year) {
-  const weekly = weeklySales(contracts, days);
+function renderDashboardCharts(contracts, year, weekYear, weekMonth) {
+  const weekly = weeklySales(contracts, weekYear, weekMonth);
   const annual = annualSales(policies, year);
   const commission = annualCommission(policies, year);
   const ranking = insurerRanking(contracts);
@@ -945,7 +945,7 @@ function renderDashboardCharts(contracts, days, year) {
   const bar = (data, label, color) => ({type:'bar', data, label, backgroundColor:color, borderRadius:5, maxBarThickness:30, yAxisID:'y'});
 
   draw('weekly', {type:'bar', plugins:[datalabelsPlugin],
-    data:{labels:weekly.map((_,i) => (7*i+1)+' a '+Math.min(7*i+7,days)), datasets:[bar(weekly,'Seguros','#796bf6')]},
+    data:{labels:weekly.labels, datasets:[bar(weekly.counts,'Seguros','#796bf6')]},
     options:{responsive:true, maintainAspectRatio:false, labelSize:11.5, layout:{padding:{top:20}},
       plugins:{legend:{display:false}}, scales:{x:categories, y:values}}});
 
@@ -1010,7 +1010,7 @@ function renderDashboard() {
   const wd = singlePeriod ? countWorkdays(new Date(cy,cm,1), isCurrentMonth ? today : lastDay) : 0;
   const wdFullMonth = singlePeriod ? countWorkdays(new Date(cy,cm,1), lastDay) : 0;
   const avg = wd ? (thisMonth.length/wd).toFixed(1).replace('.',',') : '—';
-  renderDashboardCharts(thisMonth, lastDay?.getDate() || 31, today.getFullYear());
+  renderDashboardCharts(thisMonth, today.getFullYear(), singlePeriod ? cy : null, singlePeriod ? cm : null);
 
   /* ═══ Projeção de vendas até o fim do mês (base: média por dia útil) ═══ */
   const projBlock = document.getElementById('dash-projection-block');
